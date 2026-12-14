@@ -35,15 +35,16 @@ export function Dice({ value, seq, size = 56, color = '#fff', pip = '#111827' }:
     beep(220 + value * 40, 0.05);
   }, [seq, value]);
   return (
-    <div style={{ width: size, height: size, perspective: size * 6 }}>
+    <div className="relative" style={{ width: size, height: size, perspective: size * 6 }}>
+      <div aria-hidden className="absolute inset-x-[8%] -bottom-[14%] h-[18%] rounded-full bg-black/35 blur-[3px]" />
       <div
         className="relative size-full transition-transform duration-[900ms] ease-[cubic-bezier(.2,.8,.25,1.1)] [transform-style:preserve-3d]"
         style={{ transform: `rotateX(${rot[0]}deg) rotateY(${rot[1]}deg)`, ['--h' as string]: `${size / 2}px` }}
       >
         {FACES.map(([n, t]) => (
-          <div key={n} className="absolute inset-0 grid grid-cols-3 grid-rows-3 rounded-[18%] p-[14%] shadow-[inset_0_0_8px_rgba(0,0,0,.25)]" style={{ transform: t, background: color, backfaceVisibility: 'hidden' }}>
+          <div key={n} className="absolute inset-0 grid grid-cols-3 grid-rows-3 rounded-[18%] p-[14%] shadow-[inset_0_0_8px_rgba(0,0,0,.25)]" style={{ transform: t, background: `radial-gradient(circle at 30% 25%, #fff, ${color} 55%, color-mix(in srgb, ${color} 80%, #000))`, backfaceVisibility: 'hidden' }}>
             {Array.from({ length: 9 }, (_, i) => (
-              <span key={i} className="m-auto block size-[70%] rounded-full" style={{ background: PIPS[n].includes(i) ? (n === 1 ? '#dc2626' : pip) : 'transparent' }} />
+              <span key={i} className="m-auto block size-[70%] rounded-full shadow-[inset_0_1px_2px_rgba(0,0,0,.55)]" style={{ background: PIPS[n].includes(i) ? (n === 1 ? '#dc2626' : pip) : 'transparent' }} />
             ))}
           </div>
         ))}
@@ -155,11 +156,17 @@ export function Board3D({ tilt = 48, className, style, children, ...rest }: { ti
     >
       <div
         {...rest}
-        className={cx('relative [transform-style:preserve-3d]', !dragging && 'transition-transform duration-500', className)}
+        className={cx('relative [transform-style:preserve-3d]', !dragging && 'transition-transform duration-500 ease-out', className)}
         style={{ ...style, transform: `rotateX(${rx}deg) rotateZ(${rz}deg)`, ['--rx' as string]: `${rx}deg`, ['--rz' as string]: `${rz}deg` }}
       >
-        {on && <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] bg-black/45" style={{ transform: 'translateZ(-16px)' }} />}
+        {on && (
+          <>
+            <div aria-hidden className="pointer-events-none absolute inset-[3%] rounded-[inherit] bg-black/45 blur-2xl" style={{ transform: 'translateZ(-70px)' }} />
+            <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] bg-black/50" style={{ transform: 'translateZ(-16px)' }} />
+          </>
+        )}
         {children}
+        {on && <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit]" style={{ background: 'linear-gradient(135deg, rgba(255,255,255,.22), transparent 45%, rgba(0,0,0,.16))', transform: 'translateZ(.5px)' }} />}
       </div>
       <div className="absolute right-1 top-1 z-10 flex gap-1">
         {on && (ang.rx !== tilt || ang.rz !== 0) && (
@@ -173,4 +180,17 @@ export function Board3D({ tilt = 48, className, style, children, ...rest }: { ti
       </div>
     </div>
   );
+}
+
+/** Jam yang berdetak tiap 250 ms (hitung mundur batas waktu giliran). */
+export function useNow(active = true) {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const t = setInterval(tick, 250);
+    return () => clearInterval(t);
+  }, [active]);
+  return now;
 }

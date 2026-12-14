@@ -14,8 +14,15 @@ export const fmtDateTime = (v: unknown) => fmtDate(v, { dateStyle: 'medium', tim
 
 export const fmtNumber = (v: unknown) => (Number.isFinite(Number(v)) ? new Intl.NumberFormat('id-ID').format(Number(v)) : '—');
 
-/** Uang permainan Juragan: "Rp1.500". */
-export const fmtRp = (v: unknown) => `Rp${fmtNumber(v)}`;
+/** Uang permainan Juragan: state selalu dolar; IDR = dolar × 18.000 (harus sama dengan IDR_PER_USD di engine). */
+export type Currency = 'USD' | 'IDR';
+export const IDR_PER_USD = 18000;
+export const moneyRate = (cur?: Currency) => (cur === 'IDR' ? IDR_PER_USD : 1);
+export const fmtMoney = (cur: Currency | undefined, v: unknown, compact = false) => {
+  const n = (Number(v) || 0) * moneyRate(cur);
+  const num = new Intl.NumberFormat(cur === 'IDR' ? 'id-ID' : 'en-US', compact ? { notation: 'compact' } : undefined).format(n);
+  return cur === 'IDR' ? `Rp${num}` : `$${num}`;
+};
 
 /** "3 menit lalu". */
 export function fmtAgo(v: unknown): string {

@@ -8,7 +8,7 @@ import { request, type GameInfo, type Room, type RoomView } from '@/api';
 import { Badge, Button, Checkbox, Empty, Field, Icon, Input, Modal, Select, Spinner, useToast } from '@/components/ui';
 import { GameLogo } from '@/components/game-logos';
 import { useAsync } from '@/lib/hooks';
-import { fmtAgo } from '@/lib/format';
+import { fmtAgo, fmtMoney, type Currency } from '@/lib/format';
 import { useSession } from '@/lib/session';
 
 const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'neutral' }> = {
@@ -28,7 +28,7 @@ export function RoomList({ game }: { game?: string }) {
 
   // daftar room ikut segar (room baru teman muncul sendiri)
   useEffect(() => {
-    const t = setInterval(() => document.visibilityState === 'visible' && reload(), 5000);
+    const t = setInterval(() => document.visibilityState === 'visible' && reload(), 10_000);
     return () => clearInterval(t);
   }, [reload]);
 
@@ -103,7 +103,7 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
   const toast = useToast();
   const [name, setName] = useState(`Room ${me?.user.Name ?? ''}`.trim());
   const [maxPlayers, setMax] = useState(game.maxPlayers);
-  const [s, setS] = useState({ startCash: 1500, salary: 200, maxRounds: 0, auction: true, jackpot: false });
+  const [s, setS] = useState({ startCash: 1500, salary: 200, maxRounds: 0, auction: true, jackpot: false, currency: 'USD' as Currency });
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,14 +143,20 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
         )}
         {game.code === 'monopoly' && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Modal awal">
+            <Field label="Mata uang" hint="Kurs tetap: $1 = Rp18.000. Semua harga ikut menyesuaikan." className="sm:col-span-2">
+              <Select value={s.currency} onChange={(e) => setS({ ...s, currency: e.target.value as Currency })}>
+                <option value="USD">Dolar AS ($)</option>
+                <option value="IDR">Rupiah (Rp)</option>
+              </Select>
+            </Field>
+            <Field label="Modal awal per pemain">
               <Select value={s.startCash} onChange={(e) => setS({ ...s, startCash: Number(e.target.value) })}>
-                {[1000, 1500, 2000, 3000].map((n) => <option key={n} value={n}>Rp{n.toLocaleString('id-ID')}</option>)}
+                {[1000, 1500, 2000, 2500, 3000, 5000].map((n) => <option key={n} value={n}>{fmtMoney(s.currency, n)}{n === 1500 ? ' (standar)' : ''}</option>)}
               </Select>
             </Field>
             <Field label="Gaji lewat START">
               <Select value={s.salary} onChange={(e) => setS({ ...s, salary: Number(e.target.value) })}>
-                {[100, 200, 300, 400].map((n) => <option key={n} value={n}>Rp{n}</option>)}
+                {[100, 200, 300, 400].map((n) => <option key={n} value={n}>{fmtMoney(s.currency, n)}{n === 200 ? ' (standar)' : ''}</option>)}
               </Select>
             </Field>
             <Field label="Batas putaran" hint="Habis → pemenang = kekayaan terbesar">

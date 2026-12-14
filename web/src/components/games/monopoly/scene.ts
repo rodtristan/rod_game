@@ -8,6 +8,8 @@
 // ================================================================
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export interface Tile {
   i: number;
@@ -91,7 +93,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
 }
 
 /** Tekstur atas papan digambar di kanvas 2048² (sekali). */
-function boardTexture(board: Tile[], groups: Record<string, string>): THREE.CanvasTexture {
+function boardTexture(board: Tile[], groups: Record<string, string>, fmt: (v: number) => string): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
   cv.width = cv.height = TEX;
   const ctx = cv.getContext('2d')!;
@@ -190,7 +192,7 @@ function boardTexture(board: Tile[], groups: Record<string, string>): THREE.Canv
       if (price) {
         ctx.font = 'bold 24px system-ui, sans-serif';
         ctx.fillStyle = t.type === 'tax' ? '#b91c1c' : '#14532d';
-        ctx.fillText(`Rp${price}`, 0, h / 2 - 16);
+        ctx.fillText(fmt(price), 0, h / 2 - 16);
       }
     }
     ctx.restore();
@@ -225,7 +227,7 @@ function diceMaterials(): THREE.MeshStandardMaterial[] {
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+    return new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12 });
   });
 }
 
@@ -242,11 +244,11 @@ function faceUp(v: number, yaw: number): THREE.Quaternion {
 
 function tokenMesh(index: number, color: string): THREE.Group {
   const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color, metalness: 0.55, roughness: 0.3 });
+  const mat = new THREE.MeshPhysicalMaterial({ color, metalness: 0.85, roughness: 0.22, clearcoat: 0.4, clearcoatRoughness: 0.2 });
   const add = (geo: THREE.BufferGeometry, y: number) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.y = y;
-    m.castShadow = true;
+    m.castShadow = m.receiveShadow = true;
     g.add(m);
   };
   add(new THREE.CylinderGeometry(0.2, 0.24, 0.08, 24), 0.04); // alas
@@ -296,20 +298,32 @@ export class BoardScene {
   private diceAnim: { t: number; from: THREE.Quaternion[]; to: THREE.Quaternion[]; fromPos: THREE.Vector3[]; toPos: THREE.Vector3[] } | null = null;
   private rollSeq = -1;
   private ro: ResizeObserver;
-  private clock = new THREE.Clock();
+  private timer = new THREE.Timer();
   private follow: number | null = null;
   private disposed = false;
+  /** Render hanya saat ada perubahan (hemat GPU/baterai): true = render frame berikutnya. */
+  private dirty = true;
+  private growing = new Set<THREE.Group>();
 
   constructor(
     private el: HTMLElement,
     private board: Tile[],
     groups: Record<string, string>,
     private onTile: (i: number) => void,
+    fmt: (v: number) => string,
   ) {
+    const mobile = matchMedia('(pointer: coarse)').matches;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft sudah dihapus three; kelembutan lewat shadow.radius
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 0.95;
+    // pantulan studio (tanpa file HDR): pion logam, dadu & papan mengilap terlihat nyata
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    this.scene.environmentIntensity = 0.5;
     el.appendChild(this.renderer.domElement);
     this.renderer.domElement.style.touchAction = 'none';
 
@@ -321,26 +335,30 @@ export class BoardScene {
     this.controls.minDistance = 5;
     this.controls.maxDistance = 30;
     this.controls.target.set(0, 0, 0.6);
+    this.controls.addEventListener('change', () => (this.dirty = true));
 
     // cahaya
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.4));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    this.scene.add(new THREE.HemisphereLight(0xfff7ed, 0x1e293b, 0.3));
+    const sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
     sun.position.set(6, 14, 8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 });
+    sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048);
+    sun.shadow.radius = 4;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.02;
+    Object.assign(sun.shadow.camera, { left: -8.5, right: 8.5, top: 8.5, bottom: -8.5, near: 4, far: 40 });
     this.scene.add(sun);
 
     // meja + papan
-    const table = new THREE.Mesh(new THREE.CircleGeometry(22, 64), new THREE.MeshStandardMaterial({ color: 0x1f3b2c, roughness: 0.95 }));
+    const table = new THREE.Mesh(new THREE.CircleGeometry(22, 64), new THREE.MeshStandardMaterial({ color: 0x1f3b2c, roughness: 1, envMapIntensity: 0.3 }));
     table.rotation.x = -Math.PI / 2;
     table.position.y = -0.21;
     table.receiveShadow = true;
     this.scene.add(table);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.4, 12.6), new THREE.MeshStandardMaterial({ color: 0x7c4a1e, roughness: 0.6 }));
+    const base = new THREE.Mesh(new RoundedBoxGeometry(12.6, 0.4, 12.6, 4, 0.12), new THREE.MeshPhysicalMaterial({ color: 0x6b3a16, roughness: 0.45, clearcoat: 0.5, clearcoatRoughness: 0.3 }));
     base.castShadow = base.receiveShadow = true;
     this.scene.add(base);
-    this.top = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ map: boardTexture(board, groups), roughness: 0.8 }));
+    this.top = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshPhysicalMaterial({ map: boardTexture(board, groups, fmt), roughness: 0.7, clearcoat: 0.15, clearcoatRoughness: 0.4 }));
     this.top.rotation.x = -Math.PI / 2;
     this.top.position.y = 0.201;
     this.top.receiveShadow = true;
@@ -348,7 +366,7 @@ export class BoardScene {
 
     // dadu
     const mats = diceMaterials();
-    const geo = new THREE.BoxGeometry(0.55, 0.55, 0.55);
+    const geo = new RoundedBoxGeometry(0.55, 0.55, 0.55, 4, 0.07);
     for (let k = 0; k < 2; k++) {
       const d = new THREE.Mesh(geo, mats);
       d.castShadow = true;
@@ -375,7 +393,7 @@ export class BoardScene {
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(el);
     this.resize();
-    this.renderer.setAnimationLoop(() => this.tick());
+    this.renderer.setAnimationLoop((time) => this.tick(time));
   }
 
   private resize() {
@@ -386,6 +404,7 @@ export class BoardScene {
     // layar tegak (HP): mundurkan kamera agar seluruh papan terlihat
     this.camera.fov = w / h < 1 ? 60 : 45;
     this.camera.updateProjectionMatrix();
+    this.dirty = true;
   }
 
   /** Titik berdiri pion pemain `p` di petak i (dibuat menyebar agar tidak bertumpuk). */
@@ -400,6 +419,7 @@ export class BoardScene {
 
   setFollow(seat: number | null) {
     this.follow = seat;
+    this.dirty = true;
     if (seat === null) this.controls.target.set(0, 0, 0.6);
   }
 
@@ -407,9 +427,11 @@ export class BoardScene {
     this.follow = null;
     this.controls.target.set(0, 0, top ? 0 : 0.6);
     this.camera.position.set(0, top ? 19 : 13, top ? 0.01 : 12);
+    this.dirty = true;
   }
 
   update(s: SceneState) {
+    this.dirty = true;
     // pion
     s.players.forEach((p, idx) => {
       let tk = this.tokens[idx];
@@ -481,25 +503,27 @@ export class BoardScene {
     const [ix, iz] = INWARD[sideOf(i)];
     const px = -iz;
     const pz = ix; // tegak lurus arah ke dalam (sepanjang lebar petak)
-    const bx = x + ix * 0.5; // pita warna di sisi dalam
-    const bz = z + iz * 0.5;
+    g.position.set(x + ix * 0.5, 0.2, z + iz * 0.5); // pita warna di sisi dalam
     if (houses === 5) {
-      const hotel = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.32, 0.3), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 }));
-      hotel.position.set(bx, 0.36, bz);
+      const hotel = new THREE.Mesh(new RoundedBoxGeometry(0.6, 0.32, 0.3, 2, 0.03), new THREE.MeshPhysicalMaterial({ color: 0xdc2626, roughness: 0.35, clearcoat: 0.6 }));
+      hotel.position.set(0, 0.16, 0);
       hotel.rotation.y = ix ? Math.PI / 2 : 0;
       hotel.castShadow = true;
       g.add(hotel);
     } else
       for (let k = 0; k < houses; k++) {
         const off = (k - (houses - 1) / 2) * 0.22;
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.16), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
-        body.position.set(bx + px * off, 0.27, bz + pz * off);
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.12, 4), new THREE.MeshStandardMaterial({ color: 0x14532d }));
-        roof.position.set(bx + px * off, 0.4, bz + pz * off);
+        const body = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.14, 0.16, 2, 0.015), new THREE.MeshPhysicalMaterial({ color: 0x16a34a, roughness: 0.4, clearcoat: 0.5 }));
+        body.position.set(px * off, 0.07, pz * off);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.12, 4), new THREE.MeshPhysicalMaterial({ color: 0x14532d, roughness: 0.4, clearcoat: 0.5 }));
+        roof.position.set(px * off, 0.2, pz * off);
         roof.rotation.y = Math.PI / 4;
         body.castShadow = roof.castShadow = true;
         g.add(body, roof);
       }
+    g.scale.setScalar(0.01);
+    g.userData.grow = 0;
+    this.growing.add(g);
     this.scene.add(g);
     return g;
   }
@@ -518,17 +542,23 @@ export class BoardScene {
     return m;
   }
 
-  private tick() {
+  private tick(time: number) {
     if (this.disposed) return;
-    const dt = Math.min(0.05, this.clock.getDelta());
-    // pion: lompat petak demi petak
+    this.timer.update(time);
+    const dt = Math.min(0.05, this.timer.getDelta());
+    let moving = false;
+    // pion: lompat petak demi petak (gerak mendatar dihaluskan, mendarat sedikit mengempis)
     for (const tk of this.tokens) {
       if (!tk?.path.length) continue;
+      moving = true;
       const target = tk.path[0];
       tk.t = Math.min(1, tk.t + dt * (tk.path.length > 6 ? 9 : 6));
       const from = tk.obj.userData.from ?? (tk.obj.userData.from = tk.obj.position.clone());
-      tk.obj.position.lerpVectors(from, target, tk.t);
+      const e = tk.t * tk.t * (3 - 2 * tk.t);
+      tk.obj.position.lerpVectors(from, target, e);
       tk.obj.position.y = 0.2 + Math.sin(tk.t * Math.PI) * 0.45;
+      const squash = tk.t > 0.85 ? Math.sin(((tk.t - 0.85) / 0.15) * Math.PI) * 0.12 : 0;
+      tk.obj.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
       if (tk.t >= 1) {
         tk.path.shift();
         tk.t = 0;
@@ -536,7 +566,15 @@ export class BoardScene {
       }
     }
     // dadu: dilempar dari sudut meja, berputar, memantul, berhenti
+    for (const g of this.growing) {
+      moving = true;
+      const t = (g.userData.grow = Math.min(1, g.userData.grow + dt * 3));
+      const back = 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2); // ease-out-back
+      g.scale.setScalar(Math.max(0.01, back));
+      if (t >= 1) this.growing.delete(g);
+    }
     if (this.diceAnim) {
+      moving = true;
       const a = this.diceAnim;
       a.t = Math.min(1, a.t + dt / 1.1);
       const e = 1 - Math.pow(1 - a.t, 3);
@@ -554,8 +592,14 @@ export class BoardScene {
         this.diceAnim = null;
       }
     }
-    if (this.follow !== null && this.tokens[this.follow]) this.controls.target.lerp(this.tokens[this.follow].obj.position, 0.08);
-    this.controls.update();
+    const fol = this.follow !== null ? this.tokens[this.follow]?.obj.position : undefined;
+    if (fol && this.controls.target.distanceToSquared(fol) > 1e-5) {
+      this.controls.target.lerp(fol, 0.08);
+      moving = true;
+    }
+    this.controls.update(); // memicu 'change' selama redaman kamera masih bergerak
+    if (!moving && !this.dirty) return;
+    this.dirty = false;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -573,6 +617,7 @@ export class BoardScene {
         mat.dispose();
       }
     });
+    this.scene.environment?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

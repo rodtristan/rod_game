@@ -63,4 +63,13 @@ describe('engine permainan (bot vs bot)', () => {
     expect(() => monopoly.act(s, 0, { type: 'build', tile: 1 })).toThrow('Bukan propertimu');
     expect(() => monopoly.act(s, 0, { type: 'trade', to: 1, give: {}, get: {} })).toThrow('Tawaran kosong');
   });
+
+  it('Juragan: mata uang Rupiah = dolar × 18.000, uang di state tetap dolar', () => {
+    expect(monopoly.settings({ currency: 'EUR' }).currency).toBe('USD');
+    const s = monopoly.init(seats(2), monopoly.settings({ currency: 'IDR' }));
+    expect(s.players[0].cash).toBe(1500);
+    expect(s.log[0].t).toContain('Rp27.000.000');
+    const u = monopoly.init(seats(2), monopoly.settings({}));
+    expect(u.log[0].t).toContain('$1,500');
+  });
 });

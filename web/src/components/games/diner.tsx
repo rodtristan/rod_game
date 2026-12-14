@@ -422,8 +422,8 @@ export default function Diner() {
               <button
                 key={c.id}
                 onClick={() => c.state === 'queue' && (world.current.selected = c.id)}
-                className={cx('absolute flex -translate-x-1/2 -translate-y-full flex-col items-center transition-[left,top] duration-500', c.state === 'queue' && 'cursor-grab', w.selected === c.id && 'scale-110')}
-                style={{ left: c.state === 'queue' ? c.x : c.x - 60, top: c.y + (c.state === 'queue' ? 0 : 20), zIndex: 30 }}
+                className={cx('absolute left-0 top-0 flex flex-col items-center transition-transform duration-500 ease-out will-change-transform', c.state === 'queue' && 'cursor-grab')}
+                style={{ transform: `translate(${c.state === 'queue' ? c.x : c.x - 60}px, ${c.y + (c.state === 'queue' ? 0 : 20)}px) translate(-50%, -100%) scale(${w.selected === c.id ? 1.1 : 1})`, zIndex: 30 }}
               >
                 {(BUBBLE[c.state] || c.state === 'waitFood') && (
                   <span className={cx('mb-1 rounded-full bg-white px-2 py-0.5 text-xl shadow', (c.state === 'order' || c.state === 'pay') && 'animate-bounce')}>
@@ -431,11 +431,12 @@ export default function Diner() {
                   </span>
                 )}
                 <span className={cx('text-5xl drop-shadow', w.selected === c.id && 'rounded-full ring-4 ring-sky-400')}>{c.face}</span>
+                <span aria-hidden className="-mt-2 h-2.5 w-12 rounded-full bg-black/30 blur-[2px]" />
                 <span className="mt-0.5 rounded bg-black/40 px-1 text-[11px] leading-tight text-red-300">{'♥'.repeat(Math.max(0, Math.ceil(c.hearts)))}</span>
               </button>
             ))}
             {/* pelayan */}
-            <div className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-full flex-col items-center" style={{ left: w.waiter.x, top: w.waiter.y, zIndex: 40 }}>
+            <div className="pointer-events-none absolute left-0 top-0 flex flex-col items-center will-change-transform" style={{ transform: `translate(${w.waiter.x}px, ${w.waiter.y}px) translate(-50%, -100%)`, zIndex: 40 }}>
               <div className="flex gap-0.5">
                 {w.waiter.tickets.map((_, k) => (
                   <span key={k} className="text-lg">🧾</span>
@@ -450,6 +451,7 @@ export default function Diner() {
               <span className="flex size-14 items-center justify-center rounded-full border-4 border-white text-2xl font-black text-white shadow-xl" style={{ background: me?.user.Color ?? '#7c3aed' }}>
                 {me?.user.Name.slice(0, 1).toUpperCase() ?? '🙂'}
               </span>
+              <span aria-hidden className="-mt-1.5 h-3 w-14 rounded-full bg-black/30 blur-[2px]" />
               {w.tasks.length > 0 && <span className="mt-0.5 rounded-full bg-sky-600 px-1.5 text-[11px] font-bold text-white">{w.tasks.length} tugas</span>}
             </div>
             {w.floats.map((f) => (

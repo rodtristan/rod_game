@@ -149,11 +149,11 @@ export default function SnakesBoard({ view, act }: BoardProps<SState>) {
           return (
             <div
               key={i}
-              className="absolute size-[6%] transition-all duration-150 [transform-style:preserve-3d]"
+              className="b3d-piece absolute size-[6%] transition-all duration-150 ease-out [transform-style:preserve-3d]"
               style={{ left: `${c.x * 10 + 2 + ox}%`, top: `${c.y * 10 + 2 + oy}%`, zIndex: 10 + i }}
               title={p.name}
             >
-              <span className="b3d-stand flex size-full items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow-lg" style={{ background: p.color, opacity: pos === 0 ? 0.6 : 1 }}>
+              <span key={pos} className="b3d-stand animate-hop flex size-full items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white shadow-[inset_0_-3px_4px_rgba(0,0,0,.3)]" style={{ background: `radial-gradient(circle at 35% 30%, rgba(255,255,255,.6), transparent 45%), ${p.color}`, opacity: pos === 0 ? 0.6 : 1 }}>
                 {p.name.slice(0, 1).toUpperCase()}
               </span>
             </div>

@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Alert, Badge, Button, Icon, Spinner, useToast } from '@/components/ui';
 import { GameLogo } from '@/components/game-logos';
+import { GuideButton } from '@/components/games/guide';
 import { useRoom } from '@/lib/use-room';
 import { useSession } from '@/lib/session';
 import type { BoardProps } from '@/components/games/board-props';
@@ -22,6 +23,8 @@ const BOARDS: Record<string, React.ComponentType<BoardProps<any>>> = {
   monopoly: dynamic(() => import('@/components/games/monopoly/monopoly-board'), { ssr: false, loading }),
   ludo: dynamic(() => import('@/components/games/ludo-board'), { ssr: false, loading }),
   snakes: dynamic(() => import('@/components/games/snakes-board'), { ssr: false, loading }),
+  poker: dynamic(() => import('@/components/games/poker-board'), { ssr: false, loading }),
+  mahjong4: dynamic(() => import('@/components/games/mahjong4-board'), { ssr: false, loading }),
   connect4: dynamic(() => import('@/components/games/grid-board'), { ssr: false, loading }),
   tictactoe: dynamic(() => import('@/components/games/grid-board'), { ssr: false, loading }),
 };
@@ -77,7 +80,9 @@ export function RoomPage({ id }: { id: string }) {
         >
           {room.Code}
         </button>
-        <span className={`ms-auto flex items-center gap-1 text-xs ${online ? 'text-success' : 'text-warning'}`} title={online ? 'Tersambung real-time' : 'Menyambung ulang…'}>
+        <span className="ms-auto" />
+        <GuideButton code={room.GameCode} auto={joined} />
+        <span className={`flex items-center gap-1 text-xs ${online ? 'text-success' : 'text-warning'}`} title={online ? 'Tersambung real-time' : 'Menyambung ulang…'}>
           <span className={`size-2 rounded-full ${online ? 'bg-success' : 'animate-pulse bg-warning'}`} />
           {online ? 'Live' : 'Menyambung…'}
         </span>

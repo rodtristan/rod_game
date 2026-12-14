@@ -1,12 +1,14 @@
 // ================================================================
-// icons.generated.ts — Registri ikon statis rod_game (66 ikon)
+// icons.generated.ts — Registri ikon statis rod_game (71 ikon)
 // ================================================================
 // Jangan edit manual: `npm run icons` (scripts/gen-icons.mjs). Hanya ikon yang dipakai yang ikut bundle.
 // ================================================================
 
 import {
   type LucideIcon,
+  ArrowDown,
   ArrowLeftRight,
+  BookOpen,
   Bot,
   Building2,
   Calendar,
@@ -17,6 +19,7 @@ import {
   CircleAlert,
   CircleCheck,
   Clock,
+  Coins,
   Copy,
   Crown,
   Dices,
@@ -24,6 +27,7 @@ import {
   Eye,
   EyeOff,
   Flag,
+  Flame,
   Gamepad2,
   Gavel,
   Ghost,
@@ -59,6 +63,7 @@ import {
   Settings,
   Shield,
   Shuffle,
+  Spade,
   Star,
   Sun,
   Text,
@@ -75,7 +80,9 @@ import {
 } from 'lucide-react';
 
 export const ICONS: Record<string, LucideIcon> = {
+  "arrow-down": ArrowDown,
   "arrow-left-right": ArrowLeftRight,
+  "book-open": BookOpen,
   "bot": Bot,
   "building-2": Building2,
   "calendar": Calendar,
@@ -86,6 +93,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "circle-alert": CircleAlert,
   "circle-check": CircleCheck,
   "clock": Clock,
+  "coins": Coins,
   "copy": Copy,
   "crown": Crown,
   "dices": Dices,
@@ -93,6 +101,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "eye": Eye,
   "eye-off": EyeOff,
   "flag": Flag,
+  "flame": Flame,
   "gamepad-2": Gamepad2,
   "gavel": Gavel,
   "ghost": Ghost,
@@ -128,6 +137,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "settings": Settings,
   "shield": Shield,
   "shuffle": Shuffle,
+  "spade": Spade,
   "star": Star,
   "sun": Sun,
   "text": Text,

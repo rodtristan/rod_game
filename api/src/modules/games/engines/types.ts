@@ -31,8 +31,8 @@ export interface Engine<S = any> {
   bot(s: S, seats: Seat[]): { seat: number; action: Action } | null;
   result(s: S): { over: boolean; winner: number | null };
   resign(s: S, seat: number): void;
-  /** State untuk klien (buang info rahasia, mis. urutan kartu). */
-  view?(s: S): unknown;
+  /** State untuk klien kursi `seat` (-1 = penonton): buang info rahasia (urutan kartu, tangan lawan). */
+  view?(s: S, seat: number): unknown;
   /** Data statis untuk klien (papan, kartu) — dikirim sekali. */
   meta?: unknown;
 }

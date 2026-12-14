@@ -107,6 +107,43 @@ const LOGOS: Record<string, (c?: string) => ReactNode> = {
       )}
     </Frame>
   ),
+  poker: (c) => (
+    <Frame id="poker" from="#15803d" to="#14532d" className={c}>
+      <g transform="rotate(-14 40 52)">
+        <rect x="18" y="22" width="34" height="48" rx="5" fill="#fff" stroke="#d4d4d8" />
+        <text x="24" y="38" fontSize="13" fontWeight="800" fill="#111827" fontFamily="system-ui">A</text>
+        <path d="M35 46 C29 52 30 58 35 56 L33 62 L39 62 L37 56 C42 58 43 52 35 46 Z" fill="#111827" />
+      </g>
+      <g transform="rotate(12 58 50)">
+        <rect x="44" y="22" width="34" height="48" rx="5" fill="#fff" stroke="#d4d4d8" />
+        <text x="50" y="38" fontSize="13" fontWeight="800" fill="#dc2626" fontFamily="system-ui">K</text>
+        <path d="M61 60 C52 52 52 45 57 45 C59 45 61 47 61 49 C61 47 63 45 65 45 C70 45 70 52 61 60 Z" fill="#dc2626" />
+      </g>
+      <circle cx="74" cy="76" r="10" fill="#facc15" stroke="#a16207" strokeWidth="2.5" strokeDasharray="4 3" />
+    </Frame>
+  ),
+  mahjong4: (c) => (
+    <Frame id="mahjong4" from="#b91c1c" to="#7f1d1d" className={c}>
+      {[
+        [14, 30, '東', '#111827'],
+        [34, 30, '中', '#dc2626'],
+        [54, 30, '發', '#15803d'],
+      ].map(([x, y, t, col]) => (
+        <g key={t as string}>
+          <rect x={(x as number) + 2} y={(y as number) + 3} width="24" height="32" rx="4" fill="#15803d" />
+          <rect x={x as number} y={y as number} width="24" height="32" rx="4" fill="#fffbeb" />
+          <text x={(x as number) + 12} y={(y as number) + 23} textAnchor="middle" fontSize="16" fontWeight="800" fill={col as string} fontFamily="serif">
+            {t}
+          </text>
+        </g>
+      ))}
+      <rect x="22" y="70" width="14" height="14" rx="3" fill="#fff" />
+      <circle cx="29" cy="77" r="2.5" fill="#dc2626" />
+      <rect x="40" y="70" width="14" height="14" rx="3" fill="#fff" />
+      <circle cx="44" cy="74" r="2" fill="#111827" />
+      <circle cx="50" cy="80" r="2" fill="#111827" />
+    </Frame>
+  ),
   tictactoe: (c) => (
     <Frame id="tictactoe" from="#a855f7" to="#6d28d9" className={c}>
       <g stroke="#fff" strokeOpacity=".5" strokeWidth="3">

@@ -34,7 +34,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { and, count, desc, eq, gt, inArray, max, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, gt, inArray, max, or, sql } from 'drizzle-orm';
 import { randomInt } from 'node:crypto';
 import { type Access, CurrentUser } from '../../common/auth';
 import { type DB, DB_TOKEN } from '../../database/db';
@@ -46,6 +46,8 @@ const COLORS = ['#ef4444', '#22c55e', '#eab308', '#3b82f6', '#a855f7', '#f97316'
 const BOT_NAMES = ['Bot Andi', 'Bot Sari', 'Bot Joko', 'Bot Wati', 'Bot Budi', 'Bot Rina'];
 const BOT_DELAY_MS = 800;
 const WAIT_MS = 25_000;
+// Kolom room tanpa State (JSONB besar) — untuk daftar lobi, hemat egress Supabase.
+const { State: _state, ...ROOM_LIST_COLS } = getTableColumns(rooms);
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 class CreateRoomDto {
@@ -74,6 +76,8 @@ export class GamesService {
   private waiters = new Map<string, Set<() => void>>();
   /** Version terakhir per room (dibagi semua penunggu; kedaluwarsa 200 ms). */
   private versions = new Map<string, { at: number; p: Promise<number | null> }>();
+  /** Baris room terakhir yang diketahui instance ini (lihat load()). */
+  private rows = new Map<string, Room>();
 
   constructor(@Inject(DB_TOKEN) private readonly db: DB) {}
 
@@ -105,16 +109,37 @@ export class GamesService {
     for (const w of this.waiters.get(id) ?? []) w();
   }
 
+  /**
+   * Baca room. Baris terakhir di-cache per instance: bila Version di DB sama, pakai cache (cek Version = query kecil)
+   * → State JSONB tidak ditarik ulang setiap poll / langkah bot (hemat egress Supabase). Dikembalikan salinan karena
+   * pemanggil boleh memutasi State.
+   */
   private async load(id: string): Promise<Room> {
+    const hit = this.rows.get(id);
+    if (hit) {
+      const [cur] = await this.db.select({ v: rooms.Version }).from(rooms).where(eq(rooms.ID, id));
+      if (!cur) {
+        this.rows.delete(id);
+        throw new NotFoundException('Room tidak ditemukan');
+      }
+      if (cur.v === hit.Version) return structuredClone(hit);
+    }
     const [r] = await this.db.select().from(rooms).where(eq(rooms.ID, id));
     if (!r) throw new NotFoundException('Room tidak ditemukan');
-    return r;
+    this.remember(r);
+    return structuredClone(r);
+  }
+
+  private remember(r: Room) {
+    if (this.rows.size > 300) this.rows.clear();
+    this.rows.set(r.ID, structuredClone(r));
   }
 
   private view(r: Room, acc: Access) {
     const e = ENGINES[r.GameCode];
     const { State, ...room } = r;
-    return { room, state: State && e?.view ? e.view(State) : State, me: r.Seats.findIndex((s) => s.userId === acc.id) };
+    const me = r.Seats.findIndex((s) => s.userId === acc.id);
+    return { room, state: State && e?.view ? e.view(State, me) : State, me };
   }
 
   /**
@@ -132,12 +157,15 @@ export class GamesService {
         throw e;
       }
       if (!patch) return r;
-      const [saved] = await this.db
+      const [ret] = await this.db
         .update(rooms)
         .set({ ...patch, Version: r.Version + 1 })
         .where(and(eq(rooms.ID, id), eq(rooms.Version, r.Version)))
-        .returning();
-      if (saved) {
+        .returning({ Version: rooms.Version, UpdatedAt: rooms.UpdatedAt });
+      if (ret) {
+        // baris baru dirakit lokal (tanpa menarik State lagi dari DB)
+        const saved: Room = { ...r, ...patch, ...ret };
+        this.remember(saved);
         this.notify(id);
         await this.afterSave(r, saved);
         return saved;
@@ -166,7 +194,7 @@ export class GamesService {
     if (!games.length) return [];
     const mine = this.db.select({ id: roomPlayers.RoomID }).from(roomPlayers).where(eq(roomPlayers.UserID, acc.id));
     const list = await this.db
-      .select({ room: rooms, host: users.Name })
+      .select({ room: ROOM_LIST_COLS, host: users.Name })
       .from(rooms)
       .innerJoin(users, eq(users.ID, rooms.HostUserID))
       .where(
@@ -180,7 +208,7 @@ export class GamesService {
       )
       .orderBy(desc(rooms.UpdatedAt))
       .limit(60);
-    return list.map(({ room: { State: _s, ...r }, host }) => ({ ...r, HostName: host, Joined: r.Seats.some((s) => s.userId === acc.id) }));
+    return list.map(({ room: r, host }) => ({ ...r, HostName: host, Joined: r.Seats.some((s) => s.userId === acc.id) }));
   }
 
   async create(acc: Access, dto: CreateRoomDto) {
@@ -316,7 +344,8 @@ export class GamesService {
         if (r.Status !== 'PLAYING' || seat < 0) throw new BadRequestException('Tidak sedang bermain');
         const state = r.State as object;
         this.engine(r.GameCode).resign(state, seat);
-        return this.settle(r, state);
+        // kursi diambil alih bot (permainan yang tidak bisa mengeluarkan pemain, mis. Mahjong 4 pemain, tetap jalan)
+        return { ...this.settle(r, state), Seats: r.Seats.map((s, i) => (i === seat ? { ...s, isBot: true } : s)) };
       }),
       acc,
     );
@@ -386,9 +415,9 @@ export class GamesService {
       this.ensureAllowed(acc, r.GameCode);
       r = await this.botStep(r);
       if (r.Version > v || Date.now() >= deadline) return this.view(r, acc);
-      // tunggu: dibangunkan notify (instance ini) atau periksa ulang Version tiap 250 ms (instance lain)
+      // tunggu: dibangunkan notify (instance ini) atau periksa ulang Version tiap 500 ms (instance lain)
       for (;;) {
-        await this.sleep(id, 250);
+        await this.sleep(id, 500);
         const cur = await this.version(id);
         if (cur === null) throw new NotFoundException('Room sudah dihapus');
         const botDue = r.Status === 'PLAYING' && Date.now() - new Date(r.UpdatedAt).getTime() >= BOT_DELAY_MS && this.engine(r.GameCode).bot(r.State, r.Seats);

@@ -179,11 +179,18 @@ export interface MState {
   bank: { houses: number; hotels: number };
   pot: number;
   round: number;
-  settings: { startCash: number; salary: number; maxRounds: number; auction: boolean; jackpot: boolean };
+  settings: { startCash: number; salary: number; maxRounds: number; auction: boolean; jackpot: boolean; currency?: Currency };
   log: { seq: number; t: string }[];
   seq: number;
   winner: number | null;
 }
+
+// Semua uang di state dalam satuan dolar; IDR hanya tampilan (1 USD = Rp18.000), jadi aturan tetap sama.
+export type Currency = 'USD' | 'IDR';
+export const IDR_PER_USD = 18000;
+export const money = (s: { settings: { currency?: Currency } }, v = 0) =>
+  s.settings.currency === 'IDR' ? `Rp${(v * IDR_PER_USD).toLocaleString('id-ID')}` : `$${v.toLocaleString('en-US')}`;
+const cardText = (s: MState, t: string) => t.replace(/Rp(\d+)/g, (_, n: string) => money(s, Number(n)));
 
 // ── helpers ──────────────────────────────────────────────────────────
 const log = (s: MState, t: string) => {
@@ -237,7 +244,7 @@ function pay(s: MState, seat: number, amount: number, to: number | null, why: st
   s.debt = { seat, amount, to, each, why };
   s.resume = s.phase === 'debt' ? s.resume : s.phase;
   s.phase = 'debt';
-  log(s, `${p.name} kurang uang untuk ${why} (Rp${amount}) — jual / gadai aset atau nyatakan bangkrut.`);
+  log(s, `${p.name} kurang uang untuk ${why} (${money(s, amount)}) — jual / gadai aset atau nyatakan bangkrut.`);
 }
 function settle(s: MState, seat: number, amount: number, to: number | null, each?: number[]) {
   s.players[seat].cash -= amount;
@@ -290,7 +297,7 @@ function sellBuilding(s: MState, seat: number, i: number) {
   } else s.bank.houses++;
   pr.houses--;
   credit(s, seat, BOARD[i].house! / 2);
-  log(s, `${s.players[seat].name} menjual ${pr.houses === 4 ? 'hotel' : 'rumah'} di ${BOARD[i].name} (+Rp${BOARD[i].house! / 2}).`);
+  log(s, `${s.players[seat].name} menjual ${pr.houses === 4 ? 'hotel' : 'rumah'} di ${BOARD[i].name} (+${money(s, BOARD[i].house! / 2)}).`);
 }
 function mortgage(s: MState, seat: number, i: number) {
   const pr = s.props[i];
@@ -299,7 +306,7 @@ function mortgage(s: MState, seat: number, i: number) {
   if (groupHasBuildings(s, BOARD[i].group!)) fail('Jual dulu semua bangunan di grup ini');
   pr.mortgaged = true;
   credit(s, seat, BOARD[i].price! / 2);
-  log(s, `${s.players[seat].name} menggadaikan ${BOARD[i].name} (+Rp${BOARD[i].price! / 2}).`);
+  log(s, `${s.players[seat].name} menggadaikan ${BOARD[i].name} (+${money(s, BOARD[i].price! / 2)}).`);
 }
 
 function bankrupt(s: MState, seat: number, to: number | null) {
@@ -360,7 +367,7 @@ function finish(s: MState, winner: number | null) {
   s.auction = null;
   s.trade = null;
   s.debt = null;
-  if (winner !== null) log(s, `🏆 ${s.players[winner].name} menang dengan kekayaan Rp${netWorth(s, winner)}!`);
+  if (winner !== null) log(s, `🏆 ${s.players[winner].name} menang dengan kekayaan ${money(s, netWorth(s, winner))}!`);
 }
 
 function nextTurn(s: MState) {
@@ -391,7 +398,7 @@ function moveTo(s: MState, seat: number, target: number, passGo: boolean, direct
   const p = s.players[seat];
   if (passGo && target <= p.pos && target !== p.pos) {
     credit(s, seat, s.settings.salary);
-    log(s, `${p.name} melewati START, terima gaji Rp${s.settings.salary}.`);
+    log(s, `${p.name} melewati START, terima gaji ${money(s, s.settings.salary)}.`);
   }
   p.pos = target;
   p.moveSeq++;
@@ -426,16 +433,16 @@ function land(s: MState, seat: number, mult?: 'station2' | 'utility10') {
       return;
     }
     const rent = rentOf(s, t.i, sum, mult);
-    log(s, `${p.name} membayar sewa ${t.name} Rp${rent} ke ${s.players[pr.owner].name}.`);
+    log(s, `${p.name} membayar sewa ${t.name} ${money(s, rent)} ke ${s.players[pr.owner].name}.`);
     pay(s, seat, rent, pr.owner, `sewa ${t.name}`);
     return;
   }
   if (t.type === 'tax') {
-    log(s, `${p.name} membayar ${t.name} Rp${t.tax}.`);
+    log(s, `${p.name} membayar ${t.name} ${money(s, t.tax)}.`);
     pay(s, seat, t.tax!, null, t.name);
   } else if (t.type === 'gotojail') sendJail(s, seat);
   else if (t.type === 'parking' && s.settings.jackpot && s.pot > 0) {
-    log(s, `🎉 ${p.name} mendapat jackpot Parkir Bebas Rp${s.pot}!`);
+    log(s, `🎉 ${p.name} mendapat jackpot Parkir Bebas ${money(s, s.pot)}!`);
     credit(s, seat, s.pot);
     s.pot = 0;
   } else if (t.type === 'chance' || t.type === 'community') drawCard(s, seat, t.type);
@@ -445,8 +452,8 @@ function drawCard(s: MState, seat: number, deck: Deck) {
   const id = s.decks[deck].shift()!;
   const card = CARDS[deck][id];
   const p = s.players[seat];
-  s.card = { seq: s.seq + 1, deck, text: card.t, seat };
-  log(s, `🃏 ${p.name} mengambil kartu ${deck === 'chance' ? 'Peluang' : 'Dana Umum'}: "${card.t}"`);
+  s.card = { seq: s.seq + 1, deck, text: cardText(s, card.t), seat };
+  log(s, `🃏 ${p.name} mengambil kartu ${deck === 'chance' ? 'Peluang' : 'Dana Umum'}: "${cardText(s, card.t)}"`);
   if ('jailCard' in card.fx) {
     p.cards.push(deck);
     return; // kartu disimpan pemain, tidak kembali ke tumpukan
@@ -492,7 +499,7 @@ function checkAuction(s: MState) {
   if (a.bidder !== null && !s.players[a.bidder].out) {
     s.players[a.bidder].cash -= a.high;
     s.props[a.tile].owner = a.bidder;
-    log(s, `🔨 ${t.name} terjual ke ${s.players[a.bidder].name} seharga Rp${a.high}.`);
+    log(s, `🔨 ${t.name} terjual ke ${s.players[a.bidder].name} seharga ${money(s, a.high)}.`);
   } else log(s, `Lelang ${t.name} tanpa penawar.`);
   s.auction = null;
   s.phase = 'turn';
@@ -550,7 +557,7 @@ function doRoll(s: MState, seat: number) {
       settle(s, seat, 50, null);
       p.inJail = false;
       p.jailTurns = 0;
-      log(s, `${p.name} wajib membayar denda Rp50 setelah 3 giliran di penjara.`);
+      log(s, `${p.name} wajib membayar denda ${money(s, 50)} setelah 3 giliran di penjara.`);
     }
   } else if (dbl) {
     s.doubles++;
@@ -584,7 +591,7 @@ function act(s: MState, seat: number, a: Action) {
       settle(s, seat, 50, null);
       p.inJail = false;
       p.jailTurns = 0;
-      return log(s, `${p.name} membayar denda Rp50 dan bebas dari penjara.`);
+      return log(s, `${p.name} membayar denda ${money(s, 50)} dan bebas dari penjara.`);
     case 'useCard': {
       if (!myTurn || s.phase !== 'turn' || !p.inJail || s.rolled) fail('Tidak bisa memakai kartu sekarang');
       const d = p.cards.shift() ?? fail('Kamu tidak punya kartu bebas penjara');
@@ -600,7 +607,7 @@ function act(s: MState, seat: number, a: Action) {
       p.cash -= t.price!;
       s.props[t.i].owner = seat;
       s.phase = 'turn';
-      return log(s, `🏠 ${p.name} membeli ${t.name} seharga Rp${t.price}.`);
+      return log(s, `🏠 ${p.name} membeli ${t.name} seharga ${money(s, t.price)}.`);
     }
     case 'decline': {
       if (!myTurn || s.phase !== 'buy') fail('Tidak ada properti untuk ditolak');
@@ -620,11 +627,11 @@ function act(s: MState, seat: number, a: Action) {
       const au = s.auction;
       if (s.phase !== 'auction' || !au || au.turn !== seat) fail('Belum giliranmu menawar');
       const amount = int(a.amount, 1, 1e7, 0);
-      if (amount <= au!.high) fail(`Tawaran harus lebih dari Rp${au!.high}`);
+      if (amount <= au!.high) fail(`Tawaran harus lebih dari ${money(s, au!.high)}`);
       if (amount > p.cash) fail('Uang tidak cukup');
       au!.high = amount;
       au!.bidder = seat;
-      log(s, `${p.name} menawar Rp${amount}.`);
+      log(s, `${p.name} menawar ${money(s, amount)}.`);
       auctionAdvance(s);
       return checkAuction(s);
     }
@@ -672,14 +679,14 @@ function act(s: MState, seat: number, a: Action) {
       if (p.cash < cost) fail('Uang tidak cukup');
       p.cash -= cost;
       pr.mortgaged = false;
-      return log(s, `${p.name} menebus ${BOARD[tile].name} (Rp${cost}).`);
+      return log(s, `${p.name} menebus ${BOARD[tile].name} (${money(s, cost)}).`);
     }
     case 'payDebt': {
       const d = s.debt;
       if (s.phase !== 'debt' || d?.seat !== seat) fail('Tidak ada utang');
-      if (p.cash < d!.amount) fail(`Uang belum cukup (perlu Rp${d!.amount})`);
+      if (p.cash < d!.amount) fail(`Uang belum cukup (perlu ${money(s, d!.amount)})`);
       settle(s, seat, d!.amount, d!.to, d!.each);
-      log(s, `${p.name} melunasi ${d!.why} Rp${d!.amount}.`);
+      log(s, `${p.name} melunasi ${d!.why} ${money(s, d!.amount)}.`);
       s.debt = null;
       s.phase = s.resume;
       return;
@@ -819,6 +826,7 @@ export const monopoly: Engine<MState> = {
     maxRounds: int(i?.maxRounds, 0, 200, 0),
     auction: i?.auction !== false,
     jackpot: i?.jackpot === true,
+    currency: i?.currency === 'IDR' ? 'IDR' : 'USD',
   }),
   init(seats, st) {
     const settings = st as MState['settings'];
@@ -861,7 +869,7 @@ export const monopoly: Engine<MState> = {
       seq: 0,
       winner: null,
     };
-    log(s, `Permainan dimulai! Modal awal Rp${settings.startCash}. Giliran ${s.players[0].name}.`);
+    log(s, `Permainan dimulai! Modal awal ${money(s, settings.startCash)}. Giliran ${s.players[0].name}.`);
     return s;
   },
   act,

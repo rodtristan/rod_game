@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { Alert, Spinner } from '@/components/ui';
 import { GameLogo } from '@/components/game-logos';
+import { GuideButton } from '@/components/games/guide';
 import { RoomList } from '@/components/games/room-list';
 import { useSession } from '@/lib/session';
 
@@ -32,6 +33,9 @@ export default function GamePage() {
         <div>
           <h1 className="text-2xl font-bold text-highlighted">{g.name}</h1>
           <p className="text-sm text-muted">{g.description}</p>
+          <div className="mt-2">
+            <GuideButton code={g.code} />
+          </div>
         </div>
       </div>
       <RoomList game={g.code} />

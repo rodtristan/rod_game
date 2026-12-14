@@ -173,13 +173,20 @@ export default function LudoBoard({ view, act }: BoardProps<LState>) {
                 disabled={!can || busy}
                 onClick={() => send('move', { token: k })}
                 aria-label={`Pion ${k + 1} ${p.name}`}
-                className={cx('absolute z-10 flex -translate-x-1/2 [transform-style:preserve-3d] -translate-y-[60%] items-center justify-center transition-all duration-150', can && 'z-20 animate-bounce cursor-pointer')}
+                className={cx('b3d-piece absolute z-10 flex -translate-x-1/2 [transform-style:preserve-3d] -translate-y-[60%] items-center justify-center transition-all duration-150', can && 'z-20 cursor-pointer')}
                 style={{ left: `${((cx_ + shift) / 15) * 100}%`, top: `${((cy_ + shift * 0.3) / 15) * 100}%`, width: '5.2%', height: '6.5%' }}
               >
-                <svg viewBox="0 0 20 26" className={cx('b3d-stand size-full drop-shadow-md', can && 'drop-shadow-[0_0_6px_rgba(255,255,255,1)]')}>
-                  <ellipse cx="10" cy="23" rx="8" ry="2.6" fill="rgba(0,0,0,.25)" />
+                <svg key={pos} viewBox="0 0 20 26" className={cx('b3d-stand size-full', can ? 'animate-float' : 'animate-hop', can && 'drop-shadow-[0_0_6px_rgba(255,255,255,1)]')}>
+                  <defs>
+                    <radialGradient id={`lg${i}`} cx=".35" cy=".3" r=".8">
+                      <stop offset="0" stopColor="#fff" stopOpacity=".7" />
+                      <stop offset=".45" stopColor="#fff" stopOpacity="0" />
+                    </radialGradient>
+                  </defs>
                   <path d="M4 22 Q10 4 16 22 Z" fill={SLOT_COLOR[p.slot]} stroke="#fff" strokeWidth="1.4" />
                   <circle cx="10" cy="7" r="5" fill={SLOT_COLOR[p.slot]} stroke="#fff" strokeWidth="1.4" />
+                  <path d="M4 22 Q10 4 16 22 Z" fill={`url(#lg${i})`} />
+                  <circle cx="10" cy="7" r="5" fill={`url(#lg${i})`} />
                   {can && <circle cx="10" cy="7" r="2" fill="#fff" />}
                 </svg>
               </button>

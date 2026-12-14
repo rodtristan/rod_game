@@ -61,7 +61,7 @@ export default function GridBoard({ view, act }: BoardProps<GState>) {
                   <span
                     key={`${i}-${v}`}
                     className={cx('absolute inset-[8%] flex items-center justify-center rounded-full text-4xl font-black sm:text-6xl', c4 && 'shadow-[inset_0_-6px_0_rgba(0,0,0,.25)]', win && 'animate-pulse ring-4 ring-white', last && 'animate-[drop_.35s_ease-in]')}
-                    style={c4 ? { background: seats[v]?.color, ['--drop' as string]: `-${Math.floor(i / s.cols) * 110 + 110}%` } : { color: seats[v]?.color }}
+                    style={c4 ? { background: `radial-gradient(circle at 35% 30%, rgba(255,255,255,.55), transparent 42%), ${seats[v]?.color}`, ['--drop' as string]: `-${Math.floor(i / s.cols) * 110 + 110}%` } : { color: seats[v]?.color, textShadow: '0 3px 0 rgba(0,0,0,.25), 0 6px 10px rgba(0,0,0,.3)' }}
                   >
                     {!c4 && (v === 0 ? '✕' : '◯')}
                   </span>

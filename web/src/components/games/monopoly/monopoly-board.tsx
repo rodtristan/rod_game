@@ -7,7 +7,7 @@
 // ================================================================
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Checkbox, cx, Icon, Modal, Tabs, useToast } from '@/components/ui';
-import { fmtRp } from '@/lib/format';
+import { fmtMoney, moneyRate, type Currency } from '@/lib/format';
 import { useMeta } from '@/lib/use-meta';
 import type { BoardProps } from '../board-props';
 import { beep, Dice, Log } from '../common';
@@ -30,7 +30,7 @@ interface MState extends SceneState {
   bank: { houses: number; hotels: number };
   pot: number;
   round: number;
-  settings: { maxRounds: number; jackpot: boolean; salary: number; auction: boolean };
+  settings: { maxRounds: number; jackpot: boolean; salary: number; auction: boolean; currency?: Currency };
   log: { seq: number; t: string }[];
   winner: number | null;
   worth: number[];
@@ -45,6 +45,7 @@ const TOKEN_NAMES = ['Bidak', 'Topi', 'Mobil', 'Berlian', 'Cincin', 'Bola'];
 export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
   const meta = useMeta<Meta>('monopoly');
   const s = view.state;
+  const cur = s.settings.currency;
   const me = view.me;
   const seats = view.room.Seats;
   const toast = useToast();
@@ -61,13 +62,13 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
   // scene dibuat sekali setelah data papan ada
   useEffect(() => {
     if (!meta || !host.current) return;
-    const sc = new BoardScene(host.current, meta.board, meta.groups, setTileInfo);
+    const sc = new BoardScene(host.current, meta.board, meta.groups, setTileInfo, (v) => fmtMoney(cur, v, true));
     sceneRef.current = sc;
     return () => {
       sc.dispose();
       sceneRef.current = null;
     };
-  }, [meta]);
+  }, [meta, cur]);
   useEffect(() => {
     sceneRef.current?.update(s);
   }, [s, meta]);
@@ -123,7 +124,7 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
         <div className="absolute right-2 top-2 flex flex-col items-end gap-1 text-xs text-white/80">
           <span className="rounded bg-black/40 px-2 py-0.5">Putaran {s.round}{s.settings.maxRounds ? ` / ${s.settings.maxRounds}` : ''}</span>
           <span className="rounded bg-black/40 px-2 py-0.5">🏠 {s.bank.houses} · 🏨 {s.bank.hotels} di bank</span>
-          {s.settings.jackpot && <span className="rounded bg-black/40 px-2 py-0.5">🅿️ Jackpot {fmtRp(s.pot)}</span>}
+          {s.settings.jackpot && <span className="rounded bg-black/40 px-2 py-0.5">🅿️ Jackpot {fmtMoney(s.settings.currency, s.pot)}</span>}
         </div>
         <div className="absolute bottom-2 left-2 flex items-center gap-2 rounded-xl bg-black/40 p-2 backdrop-blur">
           <Dice value={s.dice[0]} seq={s.rollSeq} size={34} />
@@ -154,9 +155,9 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
                   {pl.name}
                   {i === me && <span className="text-primary"> (kamu)</span>}
                 </div>
-                <div className="text-xs font-bold text-success">{fmtRp(pl.cash)}</div>
+                <div className="text-xs font-bold text-success">{fmtMoney(s.settings.currency, pl.cash)}</div>
                 <div className="truncate text-[10px] text-muted">
-                  aset {fmtRp(s.worth?.[i] ?? 0)}
+                  aset {fmtMoney(s.settings.currency, s.worth?.[i] ?? 0)}
                   {pl.inJail && ' · 🔒'}
                   {pl.cards.length > 0 && ` · 🎫${pl.cards.length}`}
                 </div>
@@ -195,6 +196,7 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
 
 function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; me: number; board: Tile[]; busy: string | null; send: (t: string, p?: Record<string, unknown>) => void; onTrade: () => void; tileName: (i: number) => string }) {
   const p = s.players[me];
+  const rate = moneyRate(s.settings.currency);
   const [bid, setBid] = useState(0);
   if (me < 0) return <p className="text-sm text-muted">Kamu menonton permainan ini.</p>;
   if (s.phase === 'over') return <p className="text-center text-lg font-bold text-highlighted">🏆 {s.winner !== null ? `${s.players[s.winner].name} menang!` : 'Selesai'}</p>;
@@ -205,11 +207,11 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
     const t = board[s.players[s.turn].pos];
     return (
       <div className="flex flex-col gap-3">
-        <TileCard tile={t} />
+        <TileCard tile={t} s={s} />
         {s.turn === me ? (
           <div className="grid grid-cols-2 gap-2">
             <Button icon="hand-coins" loading={busy === 'buy'} disabled={p.cash < (t?.price ?? 0)} onClick={() => send('buy')}>
-              Beli {fmtRp(t?.price)}
+              Beli {fmtMoney(s.settings.currency, t?.price)}
             </Button>
             <Button variant="soft" color="neutral" icon="gavel" loading={busy === 'decline'} onClick={() => send('decline')}>
               {s.settings.auction ? 'Tolak / lelang' : 'Tolak'}
@@ -232,7 +234,7 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
           <div className="text-xs font-semibold uppercase text-amber-600">🔨 Lelang</div>
           <div className="text-lg font-bold text-highlighted">{tileName(a.tile)}</div>
           <div className="text-sm">
-            Tawaran tertinggi: <b>{fmtRp(a.high)}</b> {a.bidder !== null && `oleh ${s.players[a.bidder].name}`}
+            Tawaran tertinggi: <b>{fmtMoney(s.settings.currency, a.high)}</b> {a.bidder !== null && `oleh ${s.players[a.bidder].name}`}
           </div>
           <div className="mt-1 text-xs text-muted">Masih ikut: {a.active.map((i) => s.players[i].name).join(', ')}</div>
         </div>
@@ -241,14 +243,15 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
             <div className="flex flex-wrap gap-1.5">
               {[10, 50, 100].map((d) => (
                 <Button key={d} size="xs" variant="soft" onClick={() => setBid(a.high + d)}>
-                  +{d}
+                  +{fmtMoney(s.settings.currency, d, true)}
                 </Button>
               ))}
-              <input type="number" min={min} max={p.cash} value={val} onChange={(e) => setBid(Number(e.target.value))} className="w-28 rounded-md bg-default px-2 py-1 text-sm ring ring-inset ring-accented" />
+              {/* input dalam mata uang tampilan; dikirim ke server dalam dolar */}
+              <input type="number" min={min * rate} max={p.cash * rate} step={rate} value={val * rate} onChange={(e) => setBid(Math.round(Number(e.target.value) / rate))} className="w-36 rounded-md bg-default px-2 py-1 text-sm ring ring-inset ring-accented" />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Button icon="gavel" loading={busy === 'bid'} disabled={val > p.cash} onClick={() => send('bid', { amount: val })}>
-                Tawar {fmtRp(val)}
+                Tawar {fmtMoney(s.settings.currency, val)}
               </Button>
               <Button variant="soft" color="neutral" loading={busy === 'pass'} onClick={() => send('pass')}>
                 Mundur
@@ -264,7 +267,7 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
 
   if (s.phase === 'trade' && s.trade) {
     const t = s.trade;
-    const desc = (o: Offer) => [o.cash ? fmtRp(o.cash) : '', ...o.tiles.map(tileName), o.cards ? `${o.cards} kartu bebas penjara` : ''].filter(Boolean).join(', ') || 'tidak ada';
+    const desc = (o: Offer) => [o.cash ? fmtMoney(s.settings.currency, o.cash) : '', ...o.tiles.map(tileName), o.cards ? `${o.cards} kartu bebas penjara` : ''].filter(Boolean).join(', ') || 'tidak ada';
     return (
       <div className="flex flex-col gap-3">
         <div className="rounded-xl bg-sky-500/10 p-3 text-sm ring-1 ring-sky-500/40">
@@ -294,14 +297,14 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
 
   if (s.phase === 'debt' && s.debt) {
     const d = s.debt;
-    if (d.seat !== me) return <p className="text-center text-sm text-muted">{s.players[d.seat].name} sedang mengumpulkan uang untuk membayar {fmtRp(d.amount)}…</p>;
+    if (d.seat !== me) return <p className="text-center text-sm text-muted">{s.players[d.seat].name} sedang mengumpulkan uang untuk membayar {fmtMoney(s.settings.currency, d.amount)}…</p>;
     return (
       <div className="flex flex-col gap-3">
         <div className="rounded-xl bg-error/10 p-3 text-sm ring-1 ring-error/40">
-          <div className="font-semibold text-error">💸 Kamu berutang {fmtRp(d.amount)}</div>
+          <div className="font-semibold text-error">💸 Kamu berutang {fmtMoney(s.settings.currency, d.amount)}</div>
           <p className="mt-1 text-muted">
             untuk {d.why}
-            {d.to !== null ? ` ke ${s.players[d.to].name}` : ''}. Uangmu {fmtRp(p.cash)} — jual bangunan / gadai properti di tab <b>Asetku</b>, atau tawarkan tukar.
+            {d.to !== null ? ` ke ${s.players[d.to].name}` : ''}. Uangmu {fmtMoney(s.settings.currency, p.cash)} — jual bangunan / gadai properti di tab <b>Asetku</b>, atau tawarkan tukar.
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -324,7 +327,7 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
       </div>
       {p.inJail && !s.rolled && (
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="soft" icon="hand-coins" loading={busy === 'payBail'} disabled={p.cash < 50} onClick={() => send('payBail')}>Bayar Rp50</Button>
+          <Button variant="soft" icon="hand-coins" loading={busy === 'payBail'} disabled={p.cash < 50} onClick={() => send('payBail')}>Bayar {fmtMoney(s.settings.currency, 50)}</Button>
           <Button variant="soft" icon="key-round" loading={busy === 'useCard'} disabled={!p.cards.length} onClick={() => send('useCard')}>Pakai kartu</Button>
           <p className="col-span-2 text-xs text-muted">Atau lempar dadu: ganda = bebas. Percobaan ke-{p.jailTurns + 1} dari 3.</p>
         </div>
@@ -373,16 +376,16 @@ function Assets({ s, me, board, groups, send, busy }: { s: MState; me: number; b
                     </div>
                     {t.type === 'property' && full && !pr.mortgaged && (
                       <>
-                        <Button size="xs" variant="soft" icon="plus" title={`Bangun (${fmtRp(t.house)})`} disabled={!canManage || s.phase === 'debt' || pr.houses >= 5} loading={busy === 'build'} onClick={() => send('build', { tile: t.i })} />
-                        <Button size="xs" variant="soft" color="neutral" icon="minus" title={`Jual bangunan (+${fmtRp((t.house ?? 0) / 2)})`} disabled={!canManage || !pr.houses} onClick={() => send('sell', { tile: t.i })} />
+                        <Button size="xs" variant="soft" icon="plus" title={`Bangun (${fmtMoney(s.settings.currency, t.house)})`} disabled={!canManage || s.phase === 'debt' || pr.houses >= 5} loading={busy === 'build'} onClick={() => send('build', { tile: t.i })} />
+                        <Button size="xs" variant="soft" color="neutral" icon="minus" title={`Jual bangunan (+${fmtMoney(s.settings.currency, (t.house ?? 0) / 2)})`} disabled={!canManage || !pr.houses} onClick={() => send('sell', { tile: t.i })} />
                       </>
                     )}
                     {pr.mortgaged ? (
-                      <Button size="xs" variant="soft" title={`Tebus ${fmtRp(Math.ceil(((t.price ?? 0) / 2) * 1.1))}`} disabled={!canManage || s.phase === 'debt'} onClick={() => send('unmortgage', { tile: t.i })}>
+                      <Button size="xs" variant="soft" title={`Tebus ${fmtMoney(s.settings.currency, Math.ceil(((t.price ?? 0) / 2) * 1.1))}`} disabled={!canManage || s.phase === 'debt'} onClick={() => send('unmortgage', { tile: t.i })}>
                         Tebus
                       </Button>
                     ) : (
-                      <Button size="xs" variant="ghost" color="neutral" title={`Gadai (+${fmtRp((t.price ?? 0) / 2)})`} disabled={!canManage || pr.houses > 0} onClick={() => send('mortgage', { tile: t.i })}>
+                      <Button size="xs" variant="ghost" color="neutral" title={`Gadai (+${fmtMoney(s.settings.currency, (t.price ?? 0) / 2)})`} disabled={!canManage || pr.houses > 0} onClick={() => send('mortgage', { tile: t.i })}>
                         Gadai
                       </Button>
                     )}
@@ -397,13 +400,13 @@ function Assets({ s, me, board, groups, send, busy }: { s: MState; me: number; b
   );
 }
 
-function TileCard({ tile }: { tile?: Tile }) {
+function TileCard({ tile, s }: { tile?: Tile; s: MState }) {
   if (!tile) return null;
   return (
     <div className="overflow-hidden rounded-xl bg-default shadow ring-1 ring-default">
       <div className="p-3 text-center">
         <div className="text-lg font-bold text-highlighted">{tile.name}</div>
-        {tile.price && <div className="text-sm text-muted">Harga {fmtRp(tile.price)}</div>}
+        {tile.price && <div className="text-sm text-muted">Harga {fmtMoney(s.settings.currency, tile.price)}</div>}
       </div>
     </div>
   );
@@ -417,23 +420,23 @@ function TileModal({ tile, s, groups, onClose }: { tile: Tile; s: MState; groups
     <Modal open onClose={onClose} title={tile.name}>
       <div className="flex flex-col gap-3 text-sm">
         {tile.group && tile.type === 'property' && <div className="h-3 rounded" style={{ background: groups[tile.group] }} />}
-        {tile.price != null && <p>Harga beli: <b>{fmtRp(tile.price)}</b> · Gadai: {fmtRp(tile.price / 2)}</p>}
+        {tile.price != null && <p>Harga beli: <b>{fmtMoney(s.settings.currency, tile.price)}</b> · Gadai: {fmtMoney(s.settings.currency, tile.price / 2)}</p>}
         {tile.rent && (
           <table className="w-full">
             <tbody>
               {tile.rent.map((r, k) => (
                 <tr key={k} className={cx(pr?.houses === k && owner && 'font-bold text-primary')}>
                   <td className="py-0.5">{LABEL[k]}</td>
-                  <td className="text-right">{fmtRp(r)}{k === 0 && ' (×2 bila grup penuh)'}</td>
+                  <td className="text-right">{fmtMoney(s.settings.currency, r)}{k === 0 && ' (×2 bila grup penuh)'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-        {tile.house && <p>Biaya bangun: {fmtRp(tile.house)} per rumah / hotel</p>}
-        {tile.type === 'station' && <p>Sewa: Rp25 / 50 / 100 / 200 untuk 1–4 transportasi yang dimiliki.</p>}
+        {tile.house && <p>Biaya bangun: {fmtMoney(s.settings.currency, tile.house)} per rumah / hotel</p>}
+        {tile.type === 'station' && <p>Sewa: {[25, 50, 100, 200].map((v) => fmtMoney(s.settings.currency, v)).join(" / ")} untuk 1–4 transportasi yang dimiliki.</p>}
         {tile.type === 'utility' && <p>Sewa: 4× angka dadu (1 utilitas) atau 10× (keduanya).</p>}
-        {tile.tax && <p>Bayar pajak {fmtRp(tile.tax)}.</p>}
+        {tile.tax && <p>Bayar pajak {fmtMoney(s.settings.currency, tile.tax)}.</p>}
         {pr && <p>Pemilik: {owner ? <b style={{ color: owner.color }}>{owner.name}</b> : 'Bank (belum dibeli)'}{pr.mortgaged && ' · sedang digadaikan'}</p>}
       </div>
     </Modal>
@@ -442,6 +445,7 @@ function TileModal({ tile, s, groups, onClose }: { tile: Tile; s: MState; groups
 
 function TradeModal({ s, me, board, onClose, send }: { s: MState; me: number; board: Tile[]; onClose: () => void; send: (t: string, p?: Record<string, unknown>) => Promise<void> | void }) {
   const others = s.players.map((p, i) => ({ ...p, i })).filter((p) => p.i !== me && !p.out);
+  const rate = moneyRate(s.settings.currency);
   const [to, setTo] = useState(others[0]?.i ?? -1);
   const [give, setGive] = useState<Offer>({ cash: 0, tiles: [], cards: 0 });
   const [get, setGet] = useState<Offer>({ cash: 0, tiles: [], cards: 0 });
@@ -453,8 +457,8 @@ function TradeModal({ s, me, board, onClose, send }: { s: MState; me: number; bo
     <div className="flex flex-col gap-2 rounded-xl bg-elevated/40 p-3 ring-1 ring-default">
       <div className="text-sm font-semibold text-highlighted">{label}</div>
       <label className="text-xs text-muted">
-        Uang (maks {fmtRp(s.players[seat].cash)})
-        <input type="number" min={0} max={s.players[seat].cash} value={o.cash} onChange={(e) => set({ ...o, cash: Math.max(0, Math.min(s.players[seat].cash, Number(e.target.value) || 0)) })} className="mt-1 w-full rounded-md bg-default px-2 py-1 text-sm ring ring-inset ring-accented" />
+        Uang (maks {fmtMoney(s.settings.currency, s.players[seat].cash)})
+        <input type="number" min={0} max={s.players[seat].cash * rate} step={rate} value={o.cash * rate} onChange={(e) => set({ ...o, cash: Math.max(0, Math.min(s.players[seat].cash, Math.round((Number(e.target.value) || 0) / rate))) })} className="mt-1 w-full rounded-md bg-default px-2 py-1 text-sm ring ring-inset ring-accented" />
       </label>
       <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
         {tradable(seat).map((t) => (

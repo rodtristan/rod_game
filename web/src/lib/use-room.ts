@@ -26,6 +26,9 @@ export function useRoom<S = unknown>(id: string) {
     (async () => {
       let fails = 0;
       while (alive) {
+        // tab tersembunyi → jeda polling (hemat kuota Vercel & Supabase); lanjut saat tab terlihat lagi
+        while (alive && document.hidden) await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }));
+        if (!alive) return;
         ctrl = new AbortController();
         try {
           const v = await request<RoomView<S>>('get', `games/rooms/${id}`, undefined, { query: { v: version.current, wait: version.current >= 0 ? 1 : undefined }, signal: ctrl.signal });

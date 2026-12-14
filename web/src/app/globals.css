@@ -555,3 +555,38 @@ html[data-embed] .lx-chrome {
   transform: rotateZ(calc(-1 * var(--rz, 0deg))) rotateX(calc(-1 * var(--rx, 0deg)));
   transition: transform 0.5s;
 }
+
+/* bayangan kontak di kaki bidak (wrapper datar di papan; cahaya dari kiri-atas) */
+.b3d-piece::after {
+  content: '';
+  position: absolute;
+  inset: auto 2% -16% 14%;
+  height: 34%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), transparent);
+  transform: translateZ(0.5px);
+  pointer-events: none;
+}
+/* lompatan bidak per petak: `translate` terpisah dari `transform` (dipakai .b3d-stand) */
+@keyframes hop {
+  50% {
+    translate: 0 0 22px;
+  }
+}
+.animate-hop {
+  animation: hop 0.17s ease-out;
+}
+@keyframes float {
+  50% {
+    translate: 0 0 14px;
+  }
+}
+.animate-float {
+  animation: float 0.9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-hop,
+  .animate-float {
+    animation: none;
+  }
+}

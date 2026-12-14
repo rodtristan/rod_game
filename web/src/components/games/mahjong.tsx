@@ -231,7 +231,7 @@ export default function Mahjong() {
             <span className="rounded-full bg-elevated px-3 py-1">🔗 {moves.length} langkah</span>
           </div>
         </div>
-        <div className="relative mx-auto w-full max-w-4xl rounded-2xl bg-gradient-to-br from-emerald-800 to-emerald-950 p-[3%] shadow-inner" style={{ aspectRatio: `${cols + 1.2} / ${8 * 1.3 + 1.2}` }}>
+        <div className="relative mx-auto w-full max-w-4xl rounded-2xl bg-[radial-gradient(ellipse_at_40%_35%,#047857,#064e3b_60%,#022c22)] p-[3%] shadow-[inset_0_2px_30px_rgba(0,0,0,.6),0_20px_40px_-15px_rgba(0,0,0,.6)] ring-8 ring-amber-900/80" style={{ aspectRatio: `${cols + 1.2} / ${8 * 1.3 + 1.2}` }}>
           {live
             .slice()
             .sort((a, b) => a.l - b.l || a.r - b.r || b.c - a.c)
@@ -243,10 +243,11 @@ export default function Mahjong() {
                   key={s.id}
                   onClick={() => click(s.id)}
                   className={cx(
-                    'absolute flex flex-col items-center justify-center rounded-[12%] border border-stone-300 bg-gradient-to-br from-amber-50 to-stone-200 leading-none transition-transform',
-                    'shadow-[3px_4px_0_#a8a29e,4px_6px_6px_rgba(0,0,0,.45)]',
-                    free ? 'cursor-pointer hover:-translate-y-0.5' : 'brightness-[.82]',
-                    sel === s.id && '-translate-y-1 ring-4 ring-yellow-400',
+                    'absolute flex flex-col items-center justify-center rounded-[12%] border border-stone-200/80 bg-[linear-gradient(145deg,#fffdf7,#f5efe0_55%,#e7dfcc)] leading-none transition-[translate,box-shadow,filter] duration-200 ease-out',
+                    // gading → sisi tebal → punggung giok → bayangan meja
+                    'shadow-[inset_0_1px_0_#fff,inset_0_-2px_4px_rgba(120,100,60,.18),2px_2px_0_#e7e0cf,3px_4px_0_#d6cdb6,4px_5px_0_#15803d,5px_7px_0_#166534,6px_10px_12px_rgba(0,0,0,.45)]',
+                    free ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-[inset_0_1px_0_#fff,inset_0_-2px_4px_rgba(120,100,60,.18),2px_2px_0_#e7e0cf,3px_4px_0_#d6cdb6,4px_5px_0_#15803d,5px_7px_0_#166534,8px_14px_16px_rgba(0,0,0,.45)]' : 'brightness-[.8] saturate-[.85]',
+                    sel === s.id && '-translate-y-1.5 ring-4 ring-yellow-400',
                     hint.includes(s.id) && 'animate-pulse ring-4 ring-sky-400',
                   )}
                   style={{
