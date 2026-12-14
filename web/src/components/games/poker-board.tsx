@@ -145,6 +145,8 @@ export default function PokerBoard({ view, act }: BoardProps<PView>) {
           </span>
           <span className="rounded-full bg-primary/15 px-3 py-1 font-semibold text-primary">{STREET[s.street][0]}</span>
         </div>
+        {/* px di HP: kursi di tepi meja tidak keluar layar */}
+        <div className="px-6 sm:px-0">
         <Board3D tilt={24} className="relative mx-auto aspect-[16/10] w-full max-w-4xl rounded-[50%] bg-[radial-gradient(ellipse_at_50%_40%,#15803d,#14532d_60%,#052e16)] shadow-[inset_0_0_40px_rgba(0,0,0,.55)] ring-[14px] ring-amber-900">
           {/* kartu bersama + pot */}
           <div className="absolute inset-x-0 top-[34%] flex flex-col items-center gap-2">
@@ -178,12 +180,12 @@ export default function PokerBoard({ view, act }: BoardProps<PView>) {
                       <PlayingCard key={k} c={c} win={bestCards.has(c) && won} dim={p.folded} className={cx('w-8 sm:w-10', i === view.me && 'w-11 sm:w-14', k === 1 && '-ms-3')} />
                     ))}
                   </div>
-                  <div className={cx('relative flex min-w-28 items-center gap-2 rounded-xl px-2 py-1 shadow-lg ring-2 transition', p.out ? 'bg-zinc-800/80 opacity-50 ring-transparent' : 'bg-zinc-900/85', turn ? 'ring-yellow-400' : won ? 'ring-emerald-400' : 'ring-white/10')}>
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-black text-white" style={{ background: p.color }}>
+                  <div className={cx('relative flex min-w-20 items-center gap-1 rounded-xl px-1.5 py-1 shadow-lg ring-2 transition sm:min-w-28 sm:gap-2 sm:px-2', p.out ? 'bg-zinc-800/80 opacity-50 ring-transparent' : 'bg-zinc-900/85', turn ? 'ring-yellow-400' : won ? 'ring-emerald-400' : 'ring-white/10')}>
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-black text-white sm:size-8 sm:text-sm" style={{ background: p.color }}>
                       {seats[i]?.isBot ? <Icon name="bot" className="size-4" /> : p.name.slice(0, 1).toUpperCase()}
                     </span>
                     <div className="min-w-0 text-white">
-                      <div className="max-w-24 truncate text-xs font-semibold">
+                      <div className="max-w-14 truncate text-[11px] font-semibold sm:max-w-24 sm:text-xs">
                         {p.name}
                         {i === view.me && ' (kamu)'}
                       </div>
@@ -204,6 +206,7 @@ export default function PokerBoard({ view, act }: BoardProps<PView>) {
           {/* chip taruhan di depan kursi */}
           {s.players.map((p, i) => p.bet > 0 && <Chips key={`b${i}`} n={p.bet} className="absolute z-[5] -translate-x-1/2 -translate-y-1/2" style={pos(i, 0.55)} />)}
         </Board3D>
+        </div>
 
         {/* bilah aksi */}
         <div className="mx-auto mt-4 max-w-4xl rounded-2xl bg-elevated/50 p-3 ring-1 ring-default sm:p-4">

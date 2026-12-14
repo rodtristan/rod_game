@@ -20,7 +20,9 @@ export async function createDb(url = databaseUrl()): Promise<{ db: DB; kind: 'pg
     return { db: drizzleLite(client, { schema }) as unknown as DB, kind: 'pglite', close: () => client.close() };
   }
   const pool = new Pool({
-    connectionString: url,
+    // sslmode di URL (mis. ?sslmode=require) dibuang: pg kini menganggapnya verify-full & menimpa opsi ssl di bawah
+    // → gagal "self-signed certificate" dengan sertifikat Supabase.
+    connectionString: url.replace(/([?&])sslmode=[^&]*&?/g, '$1').replace(/[?&]$/, ''),
     max: Number(process.env.DB_POOL_MAX || 5),
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,

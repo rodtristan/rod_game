@@ -134,7 +134,7 @@ export function Board3D({ tilt = 48, className, style, children, ...rest }: { ti
   const rz = on ? ang.rz : 0;
   return (
     <div
-      className="relative mx-auto w-full touch-pan-y select-none"
+      className="relative mx-auto w-full touch-pan-y select-none [--b3d-s:0.92] lg:[--b3d-s:1]"
       style={{ perspective: 1600 }}
       onPointerDown={(e) => on && (drag.current = { x: e.clientX, y: e.clientY, ...ang, moved: false })}
       onPointerMove={(e) => {
@@ -157,7 +157,7 @@ export function Board3D({ tilt = 48, className, style, children, ...rest }: { ti
       <div
         {...rest}
         className={cx('relative [transform-style:preserve-3d]', !dragging && 'transition-transform duration-500 ease-out', className)}
-        style={{ ...style, transform: `rotateX(${rx}deg) rotateZ(${rz}deg)`, ['--rx' as string]: `${rx}deg`, ['--rz' as string]: `${rz}deg` }}
+        style={{ ...style, transform: `rotateX(${rx}deg) rotateZ(${rz}deg) scale(${on ? 'var(--b3d-s)' : 1})`, ['--rx' as string]: `${rx}deg`, ['--rz' as string]: `${rz}deg` }}
       >
         {on && (
           <>

@@ -274,9 +274,9 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
               <div className="text-center text-sm font-bold">🎲 Penentuan angin & bandar</div>
               <div className="grid w-full grid-cols-2 gap-2">
                 {s.players.map((p, i) => (
-                  <div key={i} className={cx('flex items-center gap-2 rounded-lg bg-white/10 p-2', !p.seatRoll && 'animate-pulse')}>
+                  <div key={i} className={cx('flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-white/10 p-1.5 sm:flex-nowrap sm:p-2', !p.seatRoll && 'animate-pulse')}>
                     <span className="size-3 rounded-full" style={{ background: p.color }} />
-                    <span className="min-w-0 flex-1 truncate text-xs">{p.name}</span>
+                    <span className="min-w-0 flex-1 basis-[calc(100%-1.25rem)] truncate text-xs sm:basis-auto">{p.name}</span>
                     {p.seatRoll ? (
                       <span className="flex items-center gap-1">
                         <Dice value={p.seatRoll[0]} seq={s.rollSeq} size={20} />
@@ -387,13 +387,14 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                   ))}
                 </div>
               )}
-              <div className="flex min-w-0 flex-1 items-end overflow-x-auto pb-1 pt-4">
+              {/* HP: rak 2 baris (ubin besar, mudah disentuh); layar lebih lebar: 1 baris */}
+              <div className="flex min-w-0 flex-1 flex-wrap items-end gap-y-4 pb-1 pt-4 sm:flex-nowrap sm:overflow-x-auto">
                 {shownHand.map((t, k) => (
                   <div key={`${k}-${t}`} className={cx(k === drawnIdx && 'ms-3', 'relative')}>
                     {k === drawnIdx && <span className="absolute -top-4 left-0 text-[10px] font-bold text-success">baru</span>}
                     <MjTile
                       t={t}
-                      className="w-9 sm:w-11"
+                      className="w-11"
                       selected={sel === k}
                       onClick={
                         myTurn
