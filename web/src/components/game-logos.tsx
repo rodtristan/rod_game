@@ -122,6 +122,23 @@ const LOGOS: Record<string, (c?: string) => ReactNode> = {
       <circle cx="74" cy="76" r="10" fill="#facc15" stroke="#a16207" strokeWidth="2.5" strokeDasharray="4 3" />
     </Frame>
   ),
+  kilat: (c) => (
+    <Frame id="kilat" from="#6d28d9" to="#1e1b4b" className={c}>
+      {[
+        ['#2563eb', -16, 24],
+        ['#16a34a', -6, 34],
+        ['#eab308', 6, 46],
+        ['#dc2626', 16, 58],
+      ].map(([col, rot, x]) => (
+        <g key={col as string} transform={`rotate(${rot} ${(x as number) + 12} 70)`}>
+          <rect x={x as number} y="22" width="26" height="40" rx="4" fill="#fff" />
+          <rect x={(x as number) + 2} y="24" width="22" height="36" rx="3" fill={col as string} />
+          <path d={`M${(x as number) + 13} 30 L${(x as number) + 21} 42 L${(x as number) + 13} 54 L${(x as number) + 5} 42 Z`} fill="#fff" />
+        </g>
+      ))}
+      <path d="M50 52 L40 72 H48 L44 88 L60 64 H51 L56 52 Z" fill="#facc15" stroke="#a16207" strokeWidth="1.5" />
+    </Frame>
+  ),
   mahjong4: (c) => (
     <Frame id="mahjong4" from="#b91c1c" to="#7f1d1d" className={c}>
       {[

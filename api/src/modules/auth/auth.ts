@@ -1,10 +1,10 @@
 // ================================================================
 // auth — login / logout (cookie httpOnly rg_at), profil sendiri, ganti password, menu milik user (pohon sidebar)
 // ================================================================
-//   POST /auth/login · POST /auth/logout · GET /auth/me · GET /auth/menus · PATCH /auth/profile · POST /auth/change-password
+//   POST /auth/register (publik, role Pemain) · POST /auth/login · POST /auth/logout · GET /auth/me · GET /auth/menus · PATCH /auth/profile · POST /auth/change-password
 // ================================================================
-import { Body, Controller, Get, HttpCode, Inject, Injectable, Module, Patch, Post, Req, Res, UnauthorizedException, BadRequestException, HttpException } from '@nestjs/common';
-import { IsHexColor, IsOptional, IsString, MaxLength, MinLength, IsEmail, ValidateIf } from 'class-validator';
+import { Body, Controller, Get, HttpCode, Inject, Injectable, Module, Patch, Post, Req, Res, UnauthorizedException, BadRequestException, ConflictException, HttpException } from '@nestjs/common';
+import { IsHexColor, IsOptional, IsString, Matches, MaxLength, MinLength, IsEmail, ValidateIf } from 'class-validator';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { type Access, AccessService, CurrentUser, Public } from '../../common/auth';
@@ -16,6 +16,11 @@ import { menus, roles, userRoles, users } from '../../database/schema';
 class LoginDto {
   @IsString() @MinLength(1) @MaxLength(100) username: string;
   @IsString() @MinLength(1) @MaxLength(200) password: string;
+}
+class RegisterDto {
+  @IsString() @Matches(/^[a-zA-Z0-9_.]{3,30}$/, { message: 'Username 3–30 karakter: huruf, angka, titik, atau garis bawah' }) username: string;
+  @IsEmail({}, { message: 'Format email tidak valid' }) @MaxLength(255) email: string;
+  @IsString() @MinLength(8, { message: 'Password minimal 8 karakter' }) @MaxLength(200) password: string;
 }
 class ProfileDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(255) Name?: string;
@@ -52,6 +57,10 @@ export function buildTree<T extends { ID: number; ParentMenuID: number | null }>
 /** Batas percobaan login per IP + username (per instance): 10 gagal / 15 menit. */
 const attempts = new Map<string, { n: number; at: number }>();
 const WINDOW = 15 * 60_000;
+/** Batas pendaftaran akun per IP (per instance): 5 / jam. */
+const signups = new Map<string, { n: number; at: number }>();
+const SIGNUP_WINDOW = 60 * 60_000;
+const COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899'];
 
 function setCookie(reply: FastifyReply, token: string | null) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
@@ -81,6 +90,39 @@ export class AuthService {
       throw new UnauthorizedException('Username atau password salah');
     }
     attempts.delete(key);
+    await this.db.update(users).set({ LastLoginAt: new Date() }).where(eq(users.ID, u.ID));
+    return { token: signJwt({ sub: u.ID, tv: u.TokenVersion }, jwtSecret(), TOKEN_DAYS), user: { ID: u.ID, Username: u.Username, Name: u.Name } };
+  }
+
+  /** Daftar akun baru (role Pemain) lalu langsung masuk. */
+  async register(dto: RegisterDto, ip: string) {
+    const s = signups.get(ip);
+    const recent = s && Date.now() - s.at < SIGNUP_WINDOW ? s : null;
+    if (recent && recent.n >= 5) throw new HttpException('Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti.', 429);
+    const username = dto.username.trim();
+    const email = dto.email.trim().toLowerCase();
+    const [dupUser] = await this.db.select({ ID: users.ID }).from(users).where(sql`lower(${users.Username}) = ${username.toLowerCase()}`).limit(1);
+    if (dupUser) throw new ConflictException('Username sudah dipakai');
+    const [dupMail] = await this.db.select({ ID: users.ID }).from(users).where(sql`lower(${users.Email}) = ${email}`).limit(1);
+    if (dupMail) throw new ConflictException('Email sudah terdaftar');
+    const [player] = await this.db.select({ ID: roles.ID }).from(roles).where(sql`lower(${roles.RoleName}) = 'pemain'`).limit(1);
+    if (!player) throw new HttpException('Pendaftaran belum tersedia (role Pemain belum ada)', 503);
+    const u = await this.db
+      .transaction(async (tx) => {
+        const [row] = await tx
+          .insert(users)
+          .values({ Username: username, Name: username, Email: email, Password: await hashPassword(dto.password), Color: COLORS[Math.floor(Math.random() * COLORS.length)] })
+          .returning({ ID: users.ID, Username: users.Username, Name: users.Name, TokenVersion: users.TokenVersion });
+        await tx.insert(userRoles).values({ UserID: row.ID, RoleID: player.ID });
+        return row;
+      })
+      .catch((e: { cause?: { code?: string }; code?: string }) => {
+        // balapan dua pendaftaran username sama → indeks unik
+        if ((e.cause?.code ?? e.code) === '23505') throw new ConflictException('Username sudah dipakai');
+        throw e;
+      });
+    signups.set(ip, { n: (recent?.n ?? 0) + 1, at: recent?.at ?? Date.now() });
+    if (signups.size > 5000) signups.clear();
     await this.db.update(users).set({ LastLoginAt: new Date() }).where(eq(users.ID, u.ID));
     return { token: signJwt({ sub: u.ID, tv: u.TokenVersion }, jwtSecret(), TOKEN_DAYS), user: { ID: u.ID, Username: u.Username, Name: u.Name } };
   }
@@ -137,6 +179,15 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
     const r = await this.svc.login(dto, req.ip);
+    setCookie(reply, r.token);
+    return { user: r.user };
+  }
+
+  @Public()
+  @Post('register')
+  @HttpCode(201)
+  async register(@Body() dto: RegisterDto, @Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
+    const r = await this.svc.register(dto, req.ip);
     setCookie(reply, r.token);
     return { user: r.user };
   }

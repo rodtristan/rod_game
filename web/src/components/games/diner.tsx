@@ -1,6 +1,6 @@
 'use client';
 // ================================================================
-// diner.tsx — Warung Sibuk: permainan manajemen waktu (gaya diner-dash) satu shift 3 menit
+// diner.tsx — Warung Sibuk: permainan manajemen waktu (genre diner-dash), 5 hari × shift 2½ menit dengan target skor
 // ================================================================
 // Alur tamu: antre → (klik tamu lalu meja / klik meja kosong) duduk & baca menu → ✋ siap pesan → pelayan catat pesanan
 // → antar nota ke dapur (klik dapur) → koki memasak → piring siap di konter (klik piring) → antar ke meja → makan
@@ -19,8 +19,30 @@ import { beep } from './common';
 
 const W = 1000;
 const H = 620;
-const SHIFT = 180;
+const SHIFT = 150;
 const FACES = ['🧑', '👩', '👨‍🦱', '👵', '🧔', '👧', '👴', '👱‍♀️', '🧕', '👨‍🦳'];
+/** Warna baju rombongan = warna kursi; duduk di kursi sewarna → bonus. */
+const COLORS = [
+  { name: 'merah', hex: '#dc2626' },
+  { name: 'biru', hex: '#2563eb' },
+  { name: 'hijau', hex: '#16a34a' },
+  { name: 'kuning', hex: '#d97706' },
+];
+/** Tipe tamu: drain = kecepatan ♥ turun, tip = pengali bayaran, eat = lama makan. */
+const TYPES = {
+  biasa: { label: 'Biasa', icon: '', drain: 1, tip: 1, eat: 1 },
+  buru: { label: 'Buru-buru', icon: '⏰', drain: 1.6, tip: 1.6, eat: 0.6 },
+  santai: { label: 'Santai', icon: '🍵', drain: 0.6, tip: 0.8, eat: 1.5 },
+} as const;
+type CType = keyof typeof TYPES;
+/** Hari 1–5: target lulus & target ahli, jeda kedatangan (detik), peluang rombongan besar & tamu buru-buru. */
+const DAYS = [
+  { goal: 300, expert: 500, spawn: 9, big: 0.15, rush: 0 },
+  { goal: 450, expert: 700, spawn: 8, big: 0.25, rush: 0.15 },
+  { goal: 600, expert: 900, spawn: 7, big: 0.35, rush: 0.25 },
+  { goal: 750, expert: 1100, spawn: 6.2, big: 0.45, rush: 0.3 },
+  { goal: 900, expert: 1300, spawn: 5.5, big: 0.5, rush: 0.35 },
+];
 const MENU = [
   { id: 'mie', icon: '🍜', name: 'Mie ayam', cook: 4 },
   { id: 'nasgor', icon: '🍛', name: 'Nasi goreng', cook: 5 },
@@ -28,13 +50,14 @@ const MENU = [
   { id: 'bakso', icon: '🥣', name: 'Bakso', cook: 4.5 },
   { id: 'es', icon: '🧋', name: 'Es teh', cook: 2.5 },
 ];
+/** [x, y, kapasitas, warna kursi] */
 const TABLES = [
-  [300, 230],
-  [520, 230],
-  [740, 230],
-  [300, 450],
-  [520, 450],
-  [740, 450],
+  [300, 230, 2, 0],
+  [520, 230, 4, 1],
+  [740, 230, 2, 2],
+  [300, 450, 4, 3],
+  [520, 450, 2, 1],
+  [740, 450, 4, 0],
 ] as const;
 const QUEUE = [
   [80, 560],
@@ -50,7 +73,9 @@ const SPEED = 380;
 type CState = 'queue' | 'reading' | 'order' | 'waitFood' | 'eating' | 'pay';
 interface Customer {
   id: number;
-  face: string;
+  faces: string[];
+  color: number;
+  type: CType;
   hearts: number;
   state: CState;
   table: number | null;
@@ -64,9 +89,13 @@ interface Task {
   target: number;
 }
 interface World {
+  day: number;
+  /** skor hari-hari sebelumnya */
+  total: number;
   t: number;
   over: boolean;
   score: number;
+  tips: number;
   served: number;
   lost: number;
   combo: number;
@@ -83,11 +112,14 @@ interface World {
   selected: number | null;
 }
 
-function newWorld(): World {
+function newWorld(day = 0, total = 0): World {
   return {
+    day,
+    total,
     t: 0,
     over: false,
     score: 0,
+    tips: 0,
     served: 0,
     lost: 0,
     combo: 0,
@@ -106,6 +138,7 @@ function newWorld(): World {
 }
 
 const tableFree = (w: World, i: number) => !w.dirty[i] && !w.customers.some((c) => c.table === i);
+const fits = (w: World, c: Customer, i: number) => tableFree(w, i) && c.faces.length <= TABLES[i][2];
 const posOf = (task: Task): [number, number] =>
   task.kind === 'drop' ? PASS : task.kind === 'pick' ? [SLOT_X[task.target], SLOT_Y + 40] : [TABLES[task.target][0], TABLES[task.target][1] + 70];
 
@@ -127,7 +160,11 @@ function seat(w: World, c: Customer, table: number) {
   c.hearts = Math.min(5, c.hearts + 1);
   c.x = TABLES[table][0];
   c.y = TABLES[table][1] - 10;
-  reward(w, 'seat', 5, c.x, c.y - 40);
+  reward(w, 'seat', 5 * c.faces.length, c.x, c.y - 40);
+  if (TABLES[table][3] === c.color) {
+    w.score += 10 * c.faces.length;
+    float(w, c.x, c.y - 80, `🎨 kursi sewarna +${10 * c.faces.length}`);
+  }
   beep(520, 0.05, 'triangle');
   // rapikan antrean
   w.customers.filter((q) => q.state === 'queue').forEach((q, k) => ([q.x, q.y] = QUEUE[k]));
@@ -163,18 +200,22 @@ function perform(w: World, task: Task) {
       if (k < 0 || atTable?.state !== 'waitFood') return;
       wt.dishes.splice(k, 1);
       atTable.state = 'eating';
-      atTable.timer = 4 + Math.random() * 3;
+      atTable.timer = (4 + Math.random() * 3) * TYPES[atTable.type].eat;
       atTable.hearts = Math.min(5, atTable.hearts + 1);
       reward(w, 'serve', 10, wt.x, wt.y - 60);
       return beep(880, 0.06, 'triangle');
     }
-    case 'pay':
+    case 'pay': {
       if (atTable?.state !== 'pay') return;
       w.customers = w.customers.filter((c) => c !== atTable);
       w.dirty[task.target] = true;
-      w.served++;
-      reward(w, 'pay', 20 + Math.round(atTable.hearts) * 6, wt.x, wt.y - 60);
+      w.served += atTable.faces.length;
+      // bayaran per orang + tip dari sisa ♥ (tamu buru-buru memberi tip lebih besar)
+      const tip = Math.round(Math.ceil(atTable.hearts) * 4 * atTable.faces.length * TYPES[atTable.type].tip);
+      w.tips += tip;
+      reward(w, 'pay', 15 * atTable.faces.length + tip, wt.x, wt.y - 60);
       return beep(1046, 0.08, 'triangle', 0.05);
+    }
     case 'clean':
       if (!w.dirty[task.target]) return;
       w.dirty[task.target] = false;
@@ -190,18 +231,23 @@ function step(w: World, dt: number) {
   // tamu datang
   w.nextSpawn -= dt;
   const queue = w.customers.filter((c) => c.state === 'queue');
+  const day = DAYS[w.day];
   if (w.nextSpawn <= 0 && w.t < SHIFT - 15) {
     if (queue.length < QUEUE.length) {
       const [x, y] = QUEUE[queue.length];
-      w.customers.push({ id: w.nextId++, face: FACES[Math.floor(Math.random() * FACES.length)], hearts: 5, state: 'queue', table: null, dish: MENU[Math.floor(Math.random() * MENU.length)], timer: 0, x, y });
+      const r = Math.random();
+      const size = r < day.big ? 3 + Math.round(Math.random()) : r < day.big + 0.35 ? 2 : 1;
+      const type: CType = Math.random() < day.rush ? 'buru' : Math.random() < 0.2 ? 'santai' : 'biasa';
+      const faces = Array.from({ length: size }, () => FACES[Math.floor(Math.random() * FACES.length)]);
+      w.customers.push({ id: w.nextId++, faces, color: Math.floor(Math.random() * COLORS.length), type, hearts: 5, state: 'queue', table: null, dish: MENU[Math.floor(Math.random() * MENU.length)], timer: 0, x, y });
       beep(330, 0.06, 'sine', 0.02);
     }
-    w.nextSpawn = Math.max(3.5, 9 - w.t / 30) + Math.random() * 2;
+    w.nextSpawn = day.spawn * (0.8 + Math.random() * 0.4);
   }
   // tamu
   for (const c of [...w.customers]) {
     const waiting = c.state === 'queue' || c.state === 'order' || c.state === 'waitFood' || c.state === 'pay';
-    if (waiting) c.hearts -= dt / (c.state === 'waitFood' ? 9 : 7);
+    if (waiting) c.hearts -= (dt / (c.state === 'waitFood' ? 9 : 7)) * TYPES[c.type].drain;
     if (c.state === 'reading' || c.state === 'eating') {
       c.timer -= dt;
       if (c.timer <= 0) c.state = c.state === 'reading' ? 'order' : 'pay';
@@ -214,7 +260,7 @@ function step(w: World, dt: number) {
       w.cooking = w.cooking.filter((d) => d.table !== c.table);
       w.counter = w.counter.map((d) => (d && d.table === c.table ? null : d));
       w.score = Math.max(0, w.score - 20);
-      w.lost++;
+      w.lost += c.faces.length;
       w.combo = 0;
       float(w, c.x, c.y - 40, '😡 −20');
       beep(150, 0.25, 'sawtooth', 0.04);
@@ -260,7 +306,9 @@ export default function Diner() {
   const [w, setSnap] = useState<World>(newWorld);
   const world = useRef<World>(w);
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<{ score: number; best?: number } | null>(null);
+  const [result, setResult] = useState<{ score: number; passed: boolean; final: boolean; best?: number } | null>(null);
+  /** tamu yang sedang diseret (koordinat papan) */
+  const [drag, setDrag] = useState<{ id: number; x: number; y: number } | null>(null);
   const [run, setRun] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -279,10 +327,15 @@ export default function Diner() {
   const finish = useCallback(
     async (w: World) => {
       setRunning(false);
-      setResult({ score: w.score });
+      setDrag(null);
+      const passed = w.score >= DAYS[w.day].goal;
+      const final = !passed || w.day === DAYS.length - 1;
+      const total = w.total + w.score;
+      setResult({ score: total, passed, final });
+      if (!final) return; // lanjut ke hari berikutnya; skor dikirim saat perjalanan berakhir
       try {
-        const r = await request<{ best: number }>('post', 'games/scores', { game: 'diner', score: w.score, meta: { served: w.served, lost: w.lost } });
-        setResult({ score: w.score, best: r.best });
+        const r = await request<{ best: number }>('post', 'games/scores', { game: 'diner', score: total, meta: { days: w.day + (passed ? 1 : 0), served: w.served, lost: w.lost } });
+        setResult({ score: total, passed, final, best: r.best });
       } catch (e) {
         toast((e as Error).message, 'error');
       }
@@ -314,8 +367,8 @@ export default function Diner() {
     return () => cancelAnimationFrame(raf);
   }, [running, finish]);
 
-  const start = () => {
-    world.current = newWorld();
+  const start = (day = 0, total = 0) => {
+    world.current = newWorld(day, total);
     setSnap(world.current);
     setResult(null);
     setRun((r) => r + 1);
@@ -333,8 +386,10 @@ export default function Diner() {
     const c = w.customers.find((x) => x.table === i);
     if (!c) {
       if (w.dirty[i]) return queue({ kind: 'clean', target: i });
-      const pick = w.customers.find((x) => x.id === w.selected && x.state === 'queue') ?? w.customers.find((x) => x.state === 'queue');
-      if (pick && tableFree(w, i)) seat(w, pick, i);
+      const sel = w.customers.find((x) => x.id === w.selected && x.state === 'queue');
+      const pick = sel ?? w.customers.find((x) => x.state === 'queue' && fits(w, x, i));
+      if (pick && fits(w, pick, i)) seat(w, pick, i);
+      else if (pick) float(w, TABLES[i][0], TABLES[i][1] - 60, `meja ${TABLES[i][2]} kursi — rombongan ${pick.faces.length} orang`);
       w.selected = null;
       return;
     }
@@ -343,7 +398,27 @@ export default function Diner() {
     else if (c.state === 'pay') queue({ kind: 'pay', target: i });
   };
   const left = Math.max(0, SHIFT - w.t);
-  const stars = w.score >= 1200 ? 3 : w.score >= 800 ? 2 : w.score >= 400 ? 1 : 0;
+  const day = DAYS[w.day];
+  const stars = w.score >= day.expert ? 3 : w.score >= day.goal ? 2 : w.score >= day.goal / 2 ? 1 : 0;
+  // seret tamu dari antrean ke meja (mouse & sentuh); koordinat layar → koordinat papan
+  const toBoard = (e: React.PointerEvent) => {
+    const r = box.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
+  };
+  const tableAt = (x: number, y: number) => TABLES.findIndex(([tx, ty]) => Math.abs(x - tx) < 95 && Math.abs(y - ty) < 75);
+  const dropDrag = (e: React.PointerEvent) => {
+    if (!drag) return;
+    const { x, y } = toBoard(e);
+    const i = tableAt(x, y);
+    const w = world.current;
+    const c = w.customers.find((q) => q.id === drag.id && q.state === 'queue');
+    setDrag(null);
+    if (c && i >= 0) {
+      if (fits(w, c, i)) seat(w, c, i);
+      else float(w, TABLES[i][0], TABLES[i][1] - 60, tableFree(w, i) ? `meja ${TABLES[i][2]} kursi — terlalu kecil` : 'meja belum siap');
+      w.selected = null;
+    }
+  };
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 p-3 sm:p-6 lg:flex-row">
@@ -352,7 +427,13 @@ export default function Diner() {
           <GameLogo code="diner" className="size-10" />
           <h1 className="text-xl font-bold text-highlighted">Warung Sibuk</h1>
           <div className="ms-auto flex flex-wrap gap-1.5 text-sm">
-            <span className="rounded-full bg-elevated px-3 py-1">⭐ {fmtNumber(w.score)}</span>
+            <span className="rounded-full bg-primary/15 px-3 py-1 font-semibold text-primary">Hari {w.day + 1}/{DAYS.length}</span>
+            <span className="rounded-full bg-elevated px-3 py-1" title={`Target ${day.goal} · ahli ${day.expert}`}>
+              ⭐ {fmtNumber(w.score)} / {fmtNumber(day.goal)}
+              <span className="ms-2 inline-block h-1.5 w-16 overflow-hidden rounded bg-black/10 align-middle">
+                <span className={cx('block h-full', w.score >= day.goal ? 'bg-success' : 'bg-warning')} style={{ width: `${Math.min(100, (w.score / day.expert) * 100)}%` }} />
+              </span>
+            </span>
             <span className={cx('rounded-full px-3 py-1', left < 20 && running ? 'animate-pulse bg-error/20 text-error' : 'bg-elevated')}>
               ⏱️ {Math.floor(left / 60)}:{String(Math.floor(left % 60)).padStart(2, '0')}
             </span>
@@ -360,7 +441,14 @@ export default function Diner() {
             {w.combo > 0 && <span className="animate-pop rounded-full bg-warning/20 px-3 py-1 font-bold text-warning">combo ×{w.combo + 1}</span>}
           </div>
         </div>
-        <div ref={box} className="relative w-full overflow-hidden rounded-2xl shadow-2xl ring-4 ring-amber-900/40 select-none" style={{ aspectRatio: `${W} / ${H}` }}>
+        <div
+          ref={box}
+          className={cx('relative w-full overflow-hidden rounded-2xl shadow-2xl ring-4 ring-amber-900/40 select-none', drag && 'touch-none')}
+          style={{ aspectRatio: `${W} / ${H}` }}
+          onPointerMove={(e) => drag && setDrag({ ...drag, ...toBoard(e) })}
+          onPointerUp={dropDrag}
+          onPointerCancel={() => setDrag(null)}
+        >
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: W, height: H, transform: `scale(${scale})` }}>
             {/* lantai & dinding */}
             <div className="absolute inset-0" style={{ background: 'repeating-conic-gradient(#fde68a 0% 25%, #fcd34d 0% 50%) 0 0 / 60px 60px' }} />
@@ -402,39 +490,63 @@ export default function Diner() {
             {/* pintu & antrean */}
             <div className="absolute bottom-0 left-0 flex h-[340px] w-[150px] items-start justify-center rounded-tr-3xl bg-emerald-800/25 pt-2 text-xs font-bold text-emerald-900">PINTU MASUK</div>
             {/* meja */}
-            {TABLES.map(([x, y], i) => {
+            {TABLES.map(([x, y, cap, col], i) => {
               const c = w.customers.find((q) => q.table === i);
-              const ready = !c && !w.dirty[i] && w.customers.some((q) => q.state === 'queue');
+              const held = w.customers.find((q) => q.id === (drag?.id ?? w.selected) && q.state === 'queue');
+              const ready = !c && !w.dirty[i] && (held ? fits(w, held, i) : w.customers.some((q) => q.state === 'queue' && fits(w, q, i)));
+              const hover = drag && tableAt(drag.x, drag.y) === i;
+              const chair = COLORS[col].hex;
               return (
-                <button key={i} onClick={() => clickTable(i)} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: x, top: y }} aria-label={`Meja ${i + 1}`}>
-                  <div className={cx('relative flex h-[90px] w-[150px] items-center justify-center rounded-2xl bg-gradient-to-b from-amber-700 to-amber-900 shadow-xl ring-4', ready ? 'ring-emerald-400' : 'ring-amber-950/30')}>
-                    <span className="absolute left-2 top-1 text-xs font-bold text-amber-200">{i + 1}</span>
+                <button key={i} onClick={() => clickTable(i)} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: x, top: y }} aria-label={`Meja ${i + 1}, ${cap} kursi ${COLORS[col].name}`}>
+                  <div className={cx('relative flex h-[90px] items-center justify-center rounded-2xl bg-gradient-to-b from-amber-700 to-amber-900 shadow-xl ring-4 transition', cap === 4 ? 'w-[170px]' : 'w-[120px]', hover ? (ready ? 'scale-105 ring-emerald-300' : 'ring-red-400') : ready ? 'ring-emerald-400' : 'ring-amber-950/30')}>
+                    <span className="absolute left-2 top-1 text-xs font-bold text-amber-200">{i + 1} · {cap} kursi</span>
                     {w.dirty[i] && <span className="text-4xl">🍽️</span>}
                     {c?.state === 'eating' && <span className="text-4xl">{c.dish.icon}</span>}
                   </div>
-                  <span className="absolute -left-6 top-6 h-10 w-6 rounded-md bg-red-800/80" />
-                  <span className="absolute -right-6 top-6 h-10 w-6 rounded-md bg-red-800/80" />
+                  {/* kursi berwarna: kiri & kanan, 1 atau 2 per sisi */}
+                  {Array.from({ length: cap }, (_, k) => (
+                    <span key={k} className="absolute h-9 w-6 rounded-md shadow ring-2 ring-black/20" style={{ background: chair, [k % 2 ? 'right' : 'left']: -26, top: cap === 2 ? 26 : 6 + Math.floor(k / 2) * 42 }} />
+                  ))}
                 </button>
               );
             })}
             {/* tamu */}
-            {w.customers.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => c.state === 'queue' && (world.current.selected = c.id)}
-                className={cx('absolute left-0 top-0 flex flex-col items-center transition-transform duration-500 ease-out will-change-transform', c.state === 'queue' && 'cursor-grab')}
-                style={{ transform: `translate(${c.state === 'queue' ? c.x : c.x - 60}px, ${c.y + (c.state === 'queue' ? 0 : 20)}px) translate(-50%, -100%) scale(${w.selected === c.id ? 1.1 : 1})`, zIndex: 30 }}
-              >
-                {(BUBBLE[c.state] || c.state === 'waitFood') && (
-                  <span className={cx('mb-1 rounded-full bg-white px-2 py-0.5 text-xl shadow', (c.state === 'order' || c.state === 'pay') && 'animate-bounce')}>
-                    {c.state === 'waitFood' ? `⏳${c.dish.icon}` : BUBBLE[c.state]}
+            {w.customers.map((c) => {
+              const dragging = drag?.id === c.id;
+              const [px, py] = dragging ? [drag.x, drag.y + 40] : c.state === 'queue' ? [c.x, c.y] : [c.x, c.y + 20];
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => c.state === 'queue' && (world.current.selected = c.id)}
+                  onPointerDown={(e) => {
+                    if (c.state !== 'queue' || !running) return;
+                    e.currentTarget.releasePointerCapture?.(e.pointerId); // event move diterima papan
+                    world.current.selected = c.id;
+                    setDrag({ id: c.id, ...toBoard(e) });
+                  }}
+                  aria-label={`Rombongan ${c.faces.length} orang, baju ${COLORS[c.color].name}${TYPES[c.type].icon ? `, ${TYPES[c.type].label}` : ''}`}
+                  className={cx('absolute left-0 top-0 flex flex-col items-center will-change-transform', !dragging && 'transition-transform duration-500 ease-out', c.state === 'queue' && 'cursor-grab touch-none', dragging && 'pointer-events-none')}
+                  style={{ transform: `translate(${px}px, ${py}px) translate(-50%, -100%) scale(${dragging ? 1.15 : w.selected === c.id ? 1.1 : 1})`, zIndex: dragging ? 55 : 30 }}
+                >
+                  {(BUBBLE[c.state] || c.state === 'waitFood') && (
+                    <span className={cx('mb-1 rounded-full bg-white px-2 py-0.5 text-xl shadow', (c.state === 'order' || c.state === 'pay') && 'animate-bounce')}>
+                      {c.state === 'waitFood' ? `⏳${c.dish.icon}` : BUBBLE[c.state]}
+                    </span>
+                  )}
+                  <span className={cx('flex items-end rounded-full px-1 pb-0.5 drop-shadow', w.selected === c.id && 'ring-4 ring-sky-400')} style={{ background: `${COLORS[c.color].hex}55` }}>
+                    {c.faces.map((f, k) => (
+                      <span key={k} className={cx('text-4xl', k > 0 && '-ms-3')}>{f}</span>
+                    ))}
                   </span>
-                )}
-                <span className={cx('text-5xl drop-shadow', w.selected === c.id && 'rounded-full ring-4 ring-sky-400')}>{c.face}</span>
-                <span aria-hidden className="-mt-2 h-2.5 w-12 rounded-full bg-black/30 blur-[2px]" />
-                <span className="mt-0.5 rounded bg-black/40 px-1 text-[11px] leading-tight text-red-300">{'♥'.repeat(Math.max(0, Math.ceil(c.hearts)))}</span>
-              </button>
-            ))}
+                  {/* baju = warna kursi favorit */}
+                  <span className="-mt-1 h-2.5 rounded-full ring-1 ring-black/20" style={{ width: 18 + c.faces.length * 14, background: COLORS[c.color].hex }} />
+                  <span className="mt-0.5 rounded bg-black/45 px-1 text-[11px] leading-tight text-red-300">
+                    {TYPES[c.type].icon && <span className="me-0.5">{TYPES[c.type].icon}</span>}
+                    {'♥'.repeat(Math.max(0, Math.ceil(c.hearts)))}
+                  </span>
+                </button>
+              );
+            })}
             {/* pelayan */}
             <div className="pointer-events-none absolute left-0 top-0 flex flex-col items-center will-change-transform" style={{ transform: `translate(${w.waiter.x}px, ${w.waiter.y}px) translate(-50%, -100%)`, zIndex: 40 }}>
               <div className="flex gap-0.5">
@@ -464,10 +576,15 @@ export default function Diner() {
                 <div className="animate-pop max-w-md rounded-2xl bg-default p-6 text-center shadow-2xl">
                   {result ? (
                     <>
-                      <div className="text-4xl">{'⭐'.repeat(stars) || '🙂'}</div>
-                      <div className="mt-2 text-2xl font-bold text-highlighted">Shift selesai!</div>
+                      <div className="text-4xl">{'⭐'.repeat(stars) || '😓'}</div>
+                      <div className="mt-2 text-2xl font-bold text-highlighted">
+                        {!result.passed ? `Hari ${w.day + 1} gagal` : result.final ? 'Semua hari selesai! 🎉' : `Hari ${w.day + 1} selesai!`}
+                      </div>
                       <p className="text-muted">
-                        Skor <b>{fmtNumber(result.score)}</b> · {w.served} tamu puas · {w.lost} pergi
+                        Skor hari ini <b>{fmtNumber(w.score)}</b> (target {fmtNumber(day.goal)}, ahli {fmtNumber(day.expert)}) · tip {fmtNumber(w.tips)} · {w.served} tamu puas · {w.lost} pergi
+                      </p>
+                      <p className="mt-1 text-sm text-muted">
+                        Total <b>{fmtNumber(result.score)}</b>
                         {result.best !== undefined && <> · rekor {fmtNumber(result.best)}</>}
                       </p>
                     </>
@@ -475,12 +592,27 @@ export default function Diner() {
                     <>
                       <GameLogo code="diner" className="mx-auto size-20" />
                       <div className="mt-2 text-2xl font-bold text-highlighted">Warung Sibuk</div>
-                      <p className="mt-1 text-sm text-muted">Shift 3 menit. Dudukkan tamu, catat pesanan, antar nota ke dapur, sajikan, terima bayaran, bersihkan meja. Jangan biarkan ♥ tamu habis!</p>
+                      <p className="mt-1 text-sm text-muted">
+                        5 hari, tiap hari 2½ menit. Seret rombongan ke meja yang muat (kursi sewarna = bonus), catat pesanan, antar nota ke dapur, sajikan, terima bayaran, bersihkan meja. Capai target skor untuk lanjut ke hari berikutnya!
+                      </p>
                     </>
                   )}
-                  <Button size="md" icon="play" className="mt-4" onClick={start}>
-                    {result ? 'Main lagi' : 'Buka warung'}
-                  </Button>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    {result?.passed && !result.final ? (
+                      <Button size="md" icon="play" onClick={() => start(w.day + 1, result.score)}>
+                        Lanjut ke hari {w.day + 2}
+                      </Button>
+                    ) : result && !result.passed ? (
+                      <>
+                        <Button size="md" icon="refresh-cw" onClick={() => start(w.day, w.total)}>Ulangi hari {w.day + 1}</Button>
+                        <Button size="md" variant="soft" color="neutral" icon="play" onClick={() => start()}>Mulai dari hari 1</Button>
+                      </>
+                    ) : (
+                      <Button size="md" icon="play" onClick={() => start()}>
+                        {result ? 'Main lagi' : 'Buka warung'}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -491,13 +623,14 @@ export default function Diner() {
         <div className="rounded-xl bg-elevated/40 p-3 text-xs text-muted ring-1 ring-default">
           <b className="text-highlighted">Cara main</b>
           <ol className="mt-1 list-decimal space-y-0.5 ps-4">
-            <li>Klik meja kosong (bercahaya hijau) → tamu terdepan duduk. Atau klik tamu dulu lalu mejanya.</li>
+            <li>Seret rombongan dari antrean ke meja yang muat (meja 2 atau 4 kursi). Kursi sewarna baju = bonus 🎨. Bisa juga klik meja kosong bercahaya hijau.</li>
             <li>✋ → klik meja untuk mencatat pesanan.</li>
             <li>Klik 🧾 nota di dapur untuk menyerahkan pesanan.</li>
             <li>Piring siap → klik piring (bernomor meja), lalu klik mejanya.</li>
             <li>💰 → klik meja untuk menerima bayaran, 🍽️ → klik untuk membersihkan.</li>
           </ol>
-          <p className="mt-1">Klik beberapa tugas sekaligus — pelayan mengerjakannya berurutan. Aksi sejenis beruntun = combo!</p>
+          <p className="mt-1">Klik beberapa tugas sekaligus — pelayan mengerjakannya berurutan. Aksi sejenis beruntun = combo! Tip = sisa ♥ × jumlah tamu.</p>
+          <p className="mt-1">⏰ Buru-buru: ♥ cepat habis tapi tip besar · 🍵 Santai: sabar, makan lama.</p>
         </div>
         <div className="rounded-xl bg-elevated/40 p-3 ring-1 ring-default">
           <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-highlighted">

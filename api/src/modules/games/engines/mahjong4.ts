@@ -368,10 +368,10 @@ function botAction(s: MState, seat: number): Action | null {
 
 export const mahjong4: Engine<MState> = {
   code: 'mahjong4',
-  name: 'Mahjong 4 Pemain',
-  description: 'Mahjong klasik berempat: lempar dadu tentukan angin & bandar, bongkar tembok, susun 4 set + 1 pasang!',
+  name: 'Mahjong 13 Ubin',
+  description: 'Thirteen-Tile Mahjong berempat: dadu tentukan angin & bandar, bagi 12+1 (bandar 12+2), susun 4 set + 1 pasang!',
   icon: 'layers',
-  menuName: 'Mahjong 4 Pemain',
+  menuName: 'Mahjong 13 Ubin',
   minPlayers: 4,
   maxPlayers: 4,
   settings: (x) => ({ hands: int(x?.hands, 1, 16, 4) }),

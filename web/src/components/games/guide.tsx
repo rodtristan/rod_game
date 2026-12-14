@@ -67,8 +67,26 @@ export const GUIDES: Record<string, Guide> = {
       'All-in dengan chip lebih sedikit tetap bisa menang pot sebesar taruhanmu (side pot).',
     ],
   },
+  kilat: {
+    title: 'Kartu Kilat',
+    goal: 'Habiskan kartu di tanganmu lebih dulu. Pemenang babak mendapat poin dari kartu lawan; pertama mencapai target (bawaan 500) juara.',
+    steps: [
+      ['Bandar & bagi kartu', 'Babak pertama tiap pemain menarik 1 kartu — angka tertinggi jadi bandar. Tiap pemain dapat 7 kartu, kartu teratas dek dibuka. Bandar bergeser searah jarum jam tiap babak.'],
+      ['Cocokkan', 'Di giliranmu mainkan 1 kartu yang sama WARNA atau sama ANGKA/SIMBOL dengan kartu teratas, atau kartu bebas (Pilih Warna / +4).'],
+      ['Tidak bisa main?', 'Ambil 1 kartu dari dek. Bila cocok boleh langsung dimainkan, kalau tidak giliran lewat. (Boleh juga mengambil walau punya kartu yang cocok.)'],
+      ['Kartu aksi', 'Lewati: pemain berikutnya kehilangan giliran · Balik: arah berbalik (2 pemain = Lewati) · +2: pemain berikutnya ambil 2 & dilewati · Pilih Warna: tentukan warna berikutnya · +4: pilih warna, pemain berikutnya ambil 4 & dilewati.'],
+      ['Tantangan +4', '+4 hanya sah bila kamu tidak punya kartu sewarna kartu teratas. Pemain berikutnya boleh menantang: terbukti curang → pemain +4 ambil 4; tidak terbukti → penantang ambil 6 & dilewati.'],
+      ['Kilat!', 'Saat sisa 1 kartu, tekan Kilat! (boleh sebelum memainkan kartu kedua terakhir). Lupa dan ditangkap pemain lain (tombol Tangkap!) sebelum pemain berikutnya bergerak → ambil 2 kartu.'],
+      ['Skor', 'Kartu habis → babak selesai. Pemenang dapat poin kartu lawan: angka = nilainya, Lewati/Balik/+2 = 20, Pilih Warna/+4 = 50. Kartu terakhir +2/+4 tetap membuat pemain berikutnya mengambil kartu.'],
+    ],
+    tips: [
+      'Kartu pembuka: +4 dikocok ulang · Pilih Warna → pemain kiri bandar memilih warna · Lewati/+2 → pemain kiri bandar dilewati (+2: ambil 2) · Balik → bandar main duluan, arah berbalik.',
+      '+2 dan +4 tidak bisa ditumpuk — pemain yang terkena langsung mengambil kartu dan dilewati.',
+      'Simpan kartu bebas untuk saat darurat, dan buang kartu angka besar lebih dulu agar poin lawan kecil bila kalah.',
+    ],
+  },
   mahjong4: {
-    title: 'Mahjong 4 Pemain',
+    title: 'Mahjong 13 Ubin (Thirteen-Tile)',
     goal: 'Susun 14 ubin menjadi 4 set + 1 pasang (atau 7 pasang) sebelum lawan.',
     steps: [
       ['1. Tentukan angin', 'Semua pemain melempar 2 dadu. Tertinggi = Timur (bandar), lalu Selatan, Barat, Utara searah jarum jam.'],
@@ -115,15 +133,19 @@ export const GUIDES: Record<string, Guide> = {
   },
   diner: {
     title: 'Warung Sibuk',
-    goal: 'Layani tamu sebanyak mungkin dalam shift 3 menit tanpa membuat mereka kesal.',
+    goal: 'Lewati 5 hari kerja: tiap shift 2½ menit, capai target skor hari itu untuk lanjut (target ahli = ⭐⭐⭐).',
     steps: [
-      ['Dudukkan', 'Klik meja kosong (bercahaya hijau) → tamu terdepan duduk.'],
+      ['Dudukkan', 'Seret rombongan dari antrean ke meja yang muat (meja 2 atau 4 kursi), atau klik meja kosong bercahaya hijau. Kursi sewarna baju rombongan = bonus 🎨.'],
       ['Catat pesanan', 'Tamu mengangkat ✋ → klik mejanya.'],
       ['Ke dapur', 'Klik 🧾 nota di dapur; koki memasak.'],
       ['Antar', 'Piring siap (bernomor meja) → klik piring lalu klik meja itu.'],
       ['Bayar & bersih', 'Tamu 💰 → klik untuk menerima bayaran; meja 🍽️ → klik untuk membersihkan.'],
     ],
-    tips: ['Klik beberapa tugas sekaligus — pelayan mengerjakannya berurutan.', 'Aksi sejenis beruntun = combo. ♥ habis = tamu pergi (−20).'],
+    tips: [
+      'Klik beberapa tugas sekaligus — pelayan mengerjakannya berurutan.',
+      'Aksi sejenis beruntun = combo. ♥ habis = tamu pergi (−20). Tip = sisa ♥ × jumlah tamu.',
+      '⏰ Tamu buru-buru: ♥ cepat habis tapi tip besar · 🍵 Tamu santai: sabar tapi makan lama.',
+    ],
   },
 };
 

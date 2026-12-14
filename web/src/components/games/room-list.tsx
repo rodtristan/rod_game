@@ -104,12 +104,13 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
   const [name, setName] = useState(`Room ${me?.user.Name ?? ''}`.trim());
   const [maxPlayers, setMax] = useState(game.maxPlayers);
   const [s, setS] = useState({ startCash: 1500, salary: 200, maxRounds: 0, auction: true, jackpot: false, currency: 'USD' as Currency });
+  const [target, setTarget] = useState(500);
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      const v = await request<RoomView>('post', 'games/rooms', { game: game.code, name, maxPlayers, settings: game.code === 'monopoly' ? s : undefined });
+      const v = await request<RoomView>('post', 'games/rooms', { game: game.code, name, maxPlayers, settings: game.code === 'monopoly' ? s : game.code === 'kilat' ? { target } : undefined });
       onCreated(v.room.ID);
     } catch (err) {
       toast((err as Error).message, 'error');
@@ -138,6 +139,13 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
               {Array.from({ length: game.maxPlayers - game.minPlayers + 1 }, (_, i) => game.minPlayers + i).map((n) => (
                 <option key={n} value={n}>{n} pemain</option>
               ))}
+            </Select>
+          </Field>
+        )}
+        {game.code === 'kilat' && (
+          <Field label="Target poin" hint="Pemenang babak mendapat poin kartu lawan; pertama mencapai target juara">
+            <Select value={target} onChange={(e) => setTarget(Number(e.target.value))}>
+              {[100, 200, 300, 500].map((n) => <option key={n} value={n}>{n} poin{n === 500 ? ' (standar)' : n === 100 ? ' (singkat)' : ''}</option>)}
             </Select>
           </Field>
         )}

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { best, HAND_NAMES, poker, type PState } from '../src/modules/games/engines/poker';
 import { isWin, mahjong4, type MState } from '../src/modules/games/engines/mahjong4';
+import { buildDeck, kilat, type KState } from '../src/modules/games/engines/kilat';
 import type { Engine, Seat } from '../src/modules/games/engines/types';
 
 const seats = (n: number): Seat[] => Array.from({ length: n }, (_, i) => ({ userId: null, name: `Bot${i}`, isBot: true, color: '#000' }));
@@ -105,5 +106,100 @@ describe('mahjong 4 pemain', () => {
     expect(v.wall).toBeUndefined();
     expect(v.players[0].hand.length).toBe(v.players[0].handCount);
     expect(v.players[1].hand).toEqual([]);
+  });
+});
+
+describe('kartu kilat', () => {
+  const total = (s: KState) => s.deck.length + s.pile.length + s.players.reduce((a, p) => a + p.hand.length, 0);
+  /** meja buatan: giliran kursi 0, kartu teratas r1 (warna merah) */
+  const table = (n: number, hands: string[][]) => {
+    const s = kilat.init(seats(n), kilat.settings({}));
+    s.players.forEach((p, i) => (p.hand = hands[i] ?? ['b9', 'b8', 'b7']));
+    Object.assign(s, { phase: 'play', turn: 0, dir: 1, pile: ['r1'], color: 'r', drawn: null, pendingCall: null, challenge: null });
+    return s;
+  };
+
+  it('dek 108 kartu', () => {
+    const d = buildDeck();
+    expect(d).toHaveLength(108);
+    expect(d.filter((c) => c === 'r0')).toHaveLength(1);
+    expect(d.filter((c) => c === 'g7')).toHaveLength(2);
+    expect(d.filter((c) => c === 'bS')).toHaveLength(2);
+    expect(d.filter((c) => c === 'xW')).toHaveLength(4);
+    expect(d.filter((c) => c === 'xF')).toHaveLength(4);
+  });
+
+  it('awal babak: 7 kartu tiap pemain, kartu pembuka bukan +4', () => {
+    const s = kilat.init(seats(4), kilat.settings({}));
+    expect(s.players.every((p) => p.hand.length === 7 || p.hand.length === 9)).toBe(true); // 9 = kena +2 pembuka
+    expect(s.pile[0]).not.toBe('xF');
+    expect(total(s)).toBe(108);
+  });
+
+  it('simulasi bot 2–6 pemain: kartu tidak bocor, ada juara', () => {
+    for (let n = 2; n <= 6; n++)
+      for (let g = 0; g < 4; g++) {
+        const s = run(kilat, n, { target: 200 }, (x) => {
+          if (x.phase !== 'handEnd' && x.phase !== 'over') expect(total(x)).toBe(108);
+        });
+        expect(s.winner).not.toBeNull();
+        expect(s.players[s.winner!].score).toBeGreaterThanOrEqual(200);
+      }
+  });
+
+  it('+4 curang ditantang → pemain +4 ambil 4, penantang tetap main', () => {
+    const s = table(3, [['xF', 'r5', 'g2'], ['b1', 'b2'], ['y1']]);
+    kilat.act(s, 0, { type: 'play', card: 'xF', color: 'g' });
+    expect(s.phase).toBe('challenge');
+    kilat.act(s, 1, { type: 'challenge' });
+    expect(s.players[0].hand).toHaveLength(6);
+    expect(s.players[1].hand).toHaveLength(2);
+    expect(s.turn).toBe(1);
+    expect(s.color).toBe('g');
+  });
+
+  it('+4 sah ditantang → penantang ambil 6 & dilewati', () => {
+    const s = table(3, [['xF', 'g5', 'g2'], ['b1', 'b2'], ['y1']]);
+    kilat.act(s, 0, { type: 'play', card: 'xF', color: 'b' });
+    kilat.act(s, 1, { type: 'challenge' });
+    expect(s.players[1].hand).toHaveLength(8);
+    expect(s.turn).toBe(2);
+  });
+
+  it('lupa berseru → ditangkap ambil 2; berseru lebih dulu → aman', () => {
+    const s = table(3, [['r5', 'r6'], ['b1', 'b2'], ['y1', 'y2']]);
+    kilat.act(s, 0, { type: 'play', card: 'r5' });
+    expect(s.pendingCall).toBe(0);
+    kilat.act(s, 2, { type: 'catch', target: 0 });
+    expect(s.players[0].hand).toHaveLength(3);
+    const t = table(3, [['r5', 'r6'], ['b1', 'b2'], ['y1', 'y2']]);
+    kilat.act(t, 0, { type: 'call' });
+    kilat.act(t, 0, { type: 'play', card: 'r5' });
+    expect(t.pendingCall).toBeNull();
+    expect(() => kilat.act(t, 2, { type: 'catch', target: 0 })).toThrow();
+  });
+
+  it('aturan kartu aksi & kecocokan', () => {
+    const s = table(3, [['b1', 'r2', 'g9'], ['b1'], ['y1']]);
+    expect(() => kilat.act(s, 0, { type: 'play', card: 'g9' })).toThrow('harus cocok');
+    kilat.act(s, 0, { type: 'play', card: 'b1' }); // angka sama, warna lain
+    expect(s.color).toBe('b');
+    const r = table(2, [['rR', 'r3'], ['b1', 'b2']]); // 2 pemain: Balik = Lewati
+    kilat.act(r, 0, { type: 'play', card: 'rR' });
+    expect(r.turn).toBe(0);
+    const d = table(3, [['rD', 'r3'], ['b1'], ['y1']]);
+    kilat.act(d, 0, { type: 'play', card: 'rD' });
+    expect(d.players[1].hand).toHaveLength(3);
+    expect(d.turn).toBe(2);
+    expect(() => kilat.act(d, 2, { type: 'play', card: 'xW' })).toThrow();
+  });
+
+  it('view menyembunyikan kartu lawan & dek', () => {
+    const s = kilat.init(seats(3), kilat.settings({}));
+    const v = kilat.view!(s, 0) as { players: { hand?: string[]; handCount: number }[]; deck?: unknown };
+    expect(v.players[0].hand).toEqual(s.players[0].hand);
+    expect(v.players[1].hand).toBeUndefined();
+    expect(v.players[1].handCount).toBe(s.players[1].hand.length);
+    expect(v.deck).toBeUndefined();
   });
 });

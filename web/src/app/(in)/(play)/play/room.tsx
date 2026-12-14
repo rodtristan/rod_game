@@ -24,6 +24,7 @@ const BOARDS: Record<string, React.ComponentType<BoardProps<any>>> = {
   ludo: dynamic(() => import('@/components/games/ludo-board'), { ssr: false, loading }),
   snakes: dynamic(() => import('@/components/games/snakes-board'), { ssr: false, loading }),
   poker: dynamic(() => import('@/components/games/poker-board'), { ssr: false, loading }),
+  kilat: dynamic(() => import('@/components/games/kilat-board'), { ssr: false, loading }),
   mahjong4: dynamic(() => import('@/components/games/mahjong4-board'), { ssr: false, loading }),
   connect4: dynamic(() => import('@/components/games/grid-board'), { ssr: false, loading }),
   tictactoe: dynamic(() => import('@/components/games/grid-board'), { ssr: false, loading }),

@@ -1,5 +1,5 @@
 // ================================================================
-// icons.generated.ts — Registri ikon statis rod_game (71 ikon)
+// icons.generated.ts — Registri ikon statis rod_game (73 ikon)
 // ================================================================
 // Jangan edit manual: `npm run icons` (scripts/gen-icons.mjs). Hanya ikon yang dipakai yang ikut bundle.
 // ================================================================
@@ -33,6 +33,7 @@ import {
   Ghost,
   Grid3x3,
   Group,
+  Hand,
   HandCoins,
   Hash,
   History,
@@ -48,6 +49,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Mail,
   Menu,
   Minus,
   Monitor,
@@ -66,7 +68,6 @@ import {
   Spade,
   Star,
   Sun,
-  Text,
   Trash2,
   TrendingUp,
   TriangleAlert,
@@ -77,6 +78,7 @@ import {
   Users,
   Utensils,
   X,
+  Zap,
 } from 'lucide-react';
 
 export const ICONS: Record<string, LucideIcon> = {
@@ -107,6 +109,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "ghost": Ghost,
   "grid-3x3": Grid3x3,
   "group": Group,
+  "hand": Hand,
   "hand-coins": HandCoins,
   "hash": Hash,
   "history": History,
@@ -122,6 +125,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "lock": Lock,
   "log-in": LogIn,
   "log-out": LogOut,
+  "mail": Mail,
   "menu": Menu,
   "minus": Minus,
   "monitor": Monitor,
@@ -140,7 +144,6 @@ export const ICONS: Record<string, LucideIcon> = {
   "spade": Spade,
   "star": Star,
   "sun": Sun,
-  "text": Text,
   "trash-2": Trash2,
   "trending-up": TrendingUp,
   "triangle-alert": TriangleAlert,
@@ -151,6 +154,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "users": Users,
   "utensils": Utensils,
   "x": X,
+  "zap": Zap,
 };
 
 export const FALLBACK_ICON: LucideIcon = Circle;

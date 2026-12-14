@@ -21,8 +21,9 @@ export const MENU_TREE: Seed[] = [
       { name: 'Ludo', icon: 'dices', route: '/games/ludo' },
       { name: 'Ular Tangga', icon: 'trending-up', route: '/games/snakes' },
       { name: 'Mahjong', icon: 'layers', route: '/games/mahjong' },
-      { name: 'Mahjong 4 Pemain', icon: 'layers', route: '/games/mahjong4' },
+      { name: 'Mahjong 13 Ubin', icon: 'layers', route: '/games/mahjong4' },
       { name: 'Poker', icon: 'spade', route: '/games/poker' },
+      { name: 'Kartu Kilat', icon: 'zap', route: '/games/kilat' },
       { name: 'Warung Sibuk', icon: 'utensils', route: '/games/diner' },
       { name: 'Empat Sejajar', icon: 'grid-3x3', route: '/games/connect4' },
       { name: 'XOX', icon: 'hash', route: '/games/tictactoe' },
@@ -58,6 +59,8 @@ export async function seed(db: DB, log = console.log) {
     ids.set(s.name, row.ID);
     for (const c of s.children ?? []) await put(c, row.ID);
   };
+  // menu yang berganti nama: ubin di tempat agar hak akses role tetap terbawa
+  await db.update(menus).set({ MenuName: 'Mahjong 13 Ubin' }).where(eq(menus.MenuName, 'Mahjong 4 Pemain'));
   for (const s of MENU_TREE) await put(s, null);
 
   for (const r of [
