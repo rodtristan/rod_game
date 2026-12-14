@@ -584,9 +584,34 @@ html[data-embed] .lx-chrome {
 .animate-float {
   animation: float 0.9s ease-in-out infinite;
 }
+/* Warung Sibuk: orang berjalan — kaki berayun bergantian + badan naik-turun */
+@keyframes walk-leg {
+  from {
+    rotate: 30deg;
+  }
+  to {
+    rotate: -30deg;
+  }
+}
+@keyframes walk-bob {
+  50% {
+    translate: 0 -4px;
+  }
+}
+.walking .leg {
+  animation: walk-leg 0.36s ease-in-out infinite alternate;
+}
+.walking .leg + .leg {
+  animation-direction: alternate-reverse;
+}
+.walking .walker {
+  animation: walk-bob 0.36s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .animate-hop,
-  .animate-float {
+  .animate-float,
+  .walking .leg,
+  .walking .walker {
     animation: none;
   }
 }

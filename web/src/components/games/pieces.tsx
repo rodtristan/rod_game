@@ -65,8 +65,20 @@ export function tileName(t: string) {
   if (t[0] === 'p') return `${n} Bulat`;
   if (t[0] === 's') return `${n} Bambu`;
   if (t[0] === 'z') return n <= 4 ? `Angin ${HONOR[n - 1][1]}` : `Naga ${HONOR[n - 1][1]}`;
+  if (t[0] === 'f') return FLOWER[n - 1][1];
   return 'Ubin tertutup';
 }
+// f1–f4 bunga, f5–f8 musim; angka pojok = angin pemiliknya (1 Timur … 4 Utara)
+const FLOWER: [string, string, string][] = [
+  ['梅', 'Bunga Plum', '#be185d'],
+  ['蘭', 'Bunga Anggrek', '#7c3aed'],
+  ['菊', 'Bunga Krisan', '#b45309'],
+  ['竹', 'Bunga Bambu', '#15803d'],
+  ['春', 'Musim Semi', '#16a34a'],
+  ['夏', 'Musim Panas', '#dc2626'],
+  ['秋', 'Musim Gugur', '#c2410c'],
+  ['冬', 'Musim Dingin', '#1d4ed8'],
+];
 
 function Face({ t }: { t: string }) {
   const n = Number(t[1]);
@@ -106,6 +118,22 @@ function Face({ t }: { t: string }) {
         ))}
       </g>
     );
+  if (t[0] === 'f') {
+    const [fch, , fcol] = FLOWER[n - 1];
+    return (
+      <g textAnchor="middle" fontWeight="700">
+        <text x="14.5" y="27" fontSize="18" fontFamily="serif" fill={fcol}>
+          {fch}
+        </text>
+        <text x="24" y="9" fontSize="6" fill={fcol} fontFamily="system-ui">
+          {((n - 1) % 4) + 1}
+        </text>
+        <text x="14.5" y="34.5" fontSize="4.2" fill="#57534e" fontFamily="system-ui">
+          {n <= 4 ? 'bunga' : 'musim'}
+        </text>
+      </g>
+    );
+  }
   const [ch, name, col] = HONOR[n - 1];
   if (n === 5)
     return <rect x="6" y="7" width="17" height="24" rx="2" fill="none" stroke={col} strokeWidth="2.2" />;

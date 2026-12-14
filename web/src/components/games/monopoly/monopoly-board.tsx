@@ -10,7 +10,9 @@ import { Badge, Button, Checkbox, cx, Icon, Modal, Tabs, useToast } from '@/comp
 import { fmtMoney, moneyRate, type Currency } from '@/lib/format';
 import { useMeta } from '@/lib/use-meta';
 import type { BoardProps } from '../board-props';
+import { useStoredValue } from '@/lib/hooks';
 import { beep, Dice, Log } from '../common';
+import { Board2D } from './board-2d';
 import { BoardScene, type SceneState, type Tile } from './scene';
 
 interface Offer {
@@ -58,20 +60,23 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
   const [tab, setTab] = useState<'aksi' | 'aset' | 'log'>('aksi');
   const [follow, setFollow] = useState(false);
   const lastCard = useRef(s.card?.seq ?? 0);
+  // 2D = papan CSS ringan (tanpa WebGL); pilihan disimpan per perangkat
+  const [mode, setMode] = useStoredValue('rodgame.monopoly.view', '3d');
+  const flat = mode === '2d';
 
-  // scene dibuat sekali setelah data papan ada
+  // scene 3D dibuat sekali setelah data papan ada (mode 2D: tidak ada WebGL sama sekali)
   useEffect(() => {
-    if (!meta || !host.current) return;
+    if (!meta || !host.current || flat) return;
     const sc = new BoardScene(host.current, meta.board, meta.groups, setTileInfo, (v) => fmtMoney(cur, v, true));
     sceneRef.current = sc;
     return () => {
       sc.dispose();
       sceneRef.current = null;
     };
-  }, [meta, cur]);
+  }, [meta, cur, flat]);
   useEffect(() => {
     sceneRef.current?.update(s);
-  }, [s, meta]);
+  }, [s, meta, flat]);
   useEffect(() => {
     sceneRef.current?.setFollow(follow ? s.turn : null);
   }, [follow, s.turn]);
@@ -114,12 +119,19 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
       {/* papan 3D */}
       <div className="relative min-h-[55vh] flex-1 bg-gradient-to-b from-slate-900 to-emerald-950 lg:min-h-0">
-        <div ref={host} className="absolute inset-0" />
+        {flat ? meta && <Board2D board={meta.board} groups={meta.groups} s={s} fmt={(v) => fmtMoney(cur, v, true)} onTile={setTileInfo} /> : <div ref={host} className="absolute inset-0" />}
         {!meta && <div className="absolute inset-0 flex items-center justify-center text-white/70">Menyiapkan papan…</div>}
         <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-          <Button size="xs" variant="soft" color="neutral" icon="refresh-cw" onClick={() => sceneRef.current?.resetView()}>Kamera</Button>
-          <Button size="xs" variant="soft" color="neutral" icon="eye" onClick={() => sceneRef.current?.resetView(true)}>Atas</Button>
-          <Button size="xs" variant={follow ? 'solid' : 'soft'} color="neutral" icon="user-round" onClick={() => setFollow((f) => !f)}>Ikuti pion</Button>
+          <Button size="xs" variant="solid" color="neutral" icon={flat ? 'box' : 'square'} onClick={() => setMode(flat ? '3d' : '2d')} title="Ganti tampilan papan">
+            {flat ? '3D' : '2D'}
+          </Button>
+          {!flat && (
+            <>
+              <Button size="xs" variant="soft" color="neutral" icon="refresh-cw" onClick={() => sceneRef.current?.resetView()}>Kamera</Button>
+              <Button size="xs" variant="soft" color="neutral" icon="eye" onClick={() => sceneRef.current?.resetView(true)}>Atas</Button>
+              <Button size="xs" variant={follow ? 'solid' : 'soft'} color="neutral" icon="user-round" onClick={() => setFollow((f) => !f)}>Ikuti pion</Button>
+            </>
+          )}
         </div>
         <div className="absolute right-2 top-2 flex flex-col items-end gap-1 text-xs text-white/80">
           <span className="rounded bg-black/40 px-2 py-0.5">Putaran {s.round}{s.settings.maxRounds ? ` / ${s.settings.maxRounds}` : ''}</span>
@@ -197,7 +209,7 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
 function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; me: number; board: Tile[]; busy: string | null; send: (t: string, p?: Record<string, unknown>) => void; onTrade: () => void; tileName: (i: number) => string }) {
   const p = s.players[me];
   const rate = moneyRate(s.settings.currency);
-  const [bid, setBid] = useState(0);
+  const [bid, setBid] = useState(''); // teks mentah: dibulatkan / dibatasi saat kirim, bukan per ketikan
   if (me < 0) return <p className="text-sm text-muted">Kamu menonton permainan ini.</p>;
   if (s.phase === 'over') return <p className="text-center text-lg font-bold text-highlighted">🏆 {s.winner !== null ? `${s.players[s.winner].name} menang!` : 'Selesai'}</p>;
   if (p.out) return <p className="text-sm text-muted">Kamu sudah bangkrut — tetap bisa menonton.</p>;
@@ -227,7 +239,7 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
   if (s.phase === 'auction' && s.auction) {
     const a = s.auction;
     const min = a.high + 1;
-    const val = Math.max(bid, min);
+    const val = Math.max(Math.round(Number(bid) / rate) || 0, min);
     return (
       <div className="flex flex-col gap-3">
         <div className="rounded-xl bg-amber-500/10 p-3 ring-1 ring-amber-500/40">
@@ -242,15 +254,15 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
           <>
             <div className="flex flex-wrap gap-1.5">
               {[10, 50, 100].map((d) => (
-                <Button key={d} size="xs" variant="soft" onClick={() => setBid(a.high + d)}>
+                <Button key={d} size="xs" variant="soft" onClick={() => setBid(String((a.high + d) * rate))}>
                   +{fmtMoney(s.settings.currency, d, true)}
                 </Button>
               ))}
               {/* input dalam mata uang tampilan; dikirim ke server dalam dolar */}
-              <input type="number" min={min * rate} max={p.cash * rate} step={rate} value={val * rate} onChange={(e) => setBid(Math.round(Number(e.target.value) / rate))} className="w-36 rounded-md bg-default px-2 py-1 text-sm ring ring-inset ring-accented" />
+              <input type="number" min={min * rate} max={p.cash * rate} step={rate} value={bid} placeholder={String(min * rate)} onChange={(e) => setBid(e.target.value)} className="w-36 rounded-md bg-default px-2 py-1 text-sm ring ring-inset ring-accented" />
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <Button icon="gavel" loading={busy === 'bid'} disabled={val > p.cash} onClick={() => send('bid', { amount: val })}>
+              <Button icon="gavel" loading={busy === 'bid'} disabled={val > p.cash} onClick={() => (send('bid', { amount: val }), setBid(''))}>
                 Tawar {fmtMoney(s.settings.currency, val)}
               </Button>
               <Button variant="soft" color="neutral" loading={busy === 'pass'} onClick={() => send('pass')}>
@@ -458,7 +470,8 @@ function TradeModal({ s, me, board, onClose, send }: { s: MState; me: number; bo
       <div className="text-sm font-semibold text-highlighted">{label}</div>
       <label className="text-xs text-muted">
         Uang (maks {fmtMoney(s.settings.currency, s.players[seat].cash)})
-        <input type="number" min={0} max={s.players[seat].cash * rate} step={rate} value={o.cash * rate} onChange={(e) => set({ ...o, cash: Math.max(0, Math.min(s.players[seat].cash, Math.round((Number(e.target.value) || 0) / rate))) })} className="mt-1 w-full rounded-md bg-default px-2 py-1 text-sm ring ring-inset ring-accented" />
+        {/* tak dikontrol: angka yang diketik tidak dibulatkan per ketikan; dirapikan saat blur, key=seat mengosongkan saat ganti pemain */}
+        <input key={seat} type="number" min={0} max={s.players[seat].cash * rate} step={rate} defaultValue={o.cash ? o.cash * rate : ''} placeholder="0" onBlur={(e) => (e.target.value = o.cash ? String(o.cash * rate) : '')} onChange={(e) => set({ ...o, cash: Math.max(0, Math.min(s.players[seat].cash, Math.round((Number(e.target.value) || 0) / rate))) })} className="mt-1 w-full rounded-md bg-default px-2 py-1 text-sm ring ring-inset ring-accented" />
       </label>
       <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
         {tradable(seat).map((t) => (

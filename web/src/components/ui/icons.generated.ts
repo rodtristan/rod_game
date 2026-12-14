@@ -1,15 +1,18 @@
 // ================================================================
-// icons.generated.ts — Registri ikon statis rod_game (73 ikon)
+// icons.generated.ts — Registri ikon statis rod_game (79 ikon)
 // ================================================================
 // Jangan edit manual: `npm run icons` (scripts/gen-icons.mjs). Hanya ikon yang dipakai yang ikut bundle.
 // ================================================================
 
 import {
   type LucideIcon,
+  Angry,
   ArrowDown,
   ArrowLeftRight,
+  ArrowUpDown,
   BookOpen,
   Bot,
+  Box,
   Building2,
   Calendar,
   Check,
@@ -50,7 +53,9 @@ import {
   LogIn,
   LogOut,
   Mail,
+  Maximize,
   Menu,
+  Minimize,
   Minus,
   Monitor,
   Moon,
@@ -66,6 +71,7 @@ import {
   Shield,
   Shuffle,
   Spade,
+  Square,
   Star,
   Sun,
   Trash2,
@@ -82,10 +88,13 @@ import {
 } from 'lucide-react';
 
 export const ICONS: Record<string, LucideIcon> = {
+  "angry": Angry,
   "arrow-down": ArrowDown,
   "arrow-left-right": ArrowLeftRight,
+  "arrow-up-down": ArrowUpDown,
   "book-open": BookOpen,
   "bot": Bot,
+  "box": Box,
   "building-2": Building2,
   "calendar": Calendar,
   "check": Check,
@@ -126,7 +135,9 @@ export const ICONS: Record<string, LucideIcon> = {
   "log-in": LogIn,
   "log-out": LogOut,
   "mail": Mail,
+  "maximize": Maximize,
   "menu": Menu,
+  "minimize": Minimize,
   "minus": Minus,
   "monitor": Monitor,
   "moon": Moon,
@@ -142,6 +153,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "shield": Shield,
   "shuffle": Shuffle,
   "spade": Spade,
+  "square": Square,
   "star": Star,
   "sun": Sun,
   "trash-2": Trash2,

@@ -1,3 +1,4 @@
+import { catur } from './catur';
 import { connect4, tictactoe } from './grid';
 import { kilat } from './kilat';
 import { ludo } from './ludo';
@@ -8,7 +9,7 @@ import { snakes } from './snakes';
 import type { Engine } from './types';
 
 /** Permainan giliran (room multipemain + bot). Permainan solo (skor saja) ada di SOLO_GAMES. */
-export const ENGINES: Record<string, Engine> = { monopoly, ludo, snakes, poker, kilat, mahjong4, connect4, tictactoe };
+export const ENGINES: Record<string, Engine> = { monopoly, ludo, snakes, poker, kilat, mahjong4, catur, connect4, tictactoe };
 
 /** Permainan solo: dimainkan di browser, skor dikirim ke API (papan peringkat). */
 export const SOLO_GAMES = [

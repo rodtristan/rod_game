@@ -4,7 +4,7 @@
 // (angin → bongkar tembok → bagi 4-4-4 + 1/2), rak tanganmu (klik pilih, klik lagi buang), panel klaim berbatas waktu.
 // Posisi duduk relatif: kamu di bawah, pemain berikutnya (searah jarum jam) di kiri, lalu atas, lalu kanan.
 // ================================================================
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, cx, Icon, useToast } from '@/components/ui';
 import type { BoardProps } from './board-props';
 import { beep, Board3D, Dice, Log, useNow } from './common';
@@ -22,6 +22,7 @@ interface MPlayer {
   handCount: number;
   melds: Meld[];
   discards: string[];
+  flowers: string[];
   score: number;
   seatRoll: [number, number] | null;
 }
@@ -33,6 +34,10 @@ interface MView {
   hand: number;
   hands: number;
   dealer: number;
+  round: number;
+  streak: number;
+  robbing: boolean;
+  nextDraw: number | null;
   liveLeft: number;
   front: number;
   back: number;
@@ -45,7 +50,7 @@ interface MView {
   last: { seat: number; tile: string } | null;
   claims: Record<string, { decided: boolean }>;
   until: number;
-  result: { winner: number | null; from: number | null; self: boolean; fan: { name: string; n: number }[]; points: number; hand: string[]; melds: Meld[] } | null;
+  result: { winner: number | null; from: number | null; self: boolean; fan: { name: string; n: number }[]; points: number; hand: string[]; melds: Meld[]; flowers: string[] } | null;
   dice: [number, number];
   rollSeq: number;
   log: { seq: number; t: string }[];
@@ -54,12 +59,12 @@ interface MView {
 
 const WIND = ['東', '南', '西', '北'];
 const WIND_NAME = ['Timur', 'Selatan', 'Barat', 'Utara'];
-const OPT_LABEL: Record<Opt, string> = { win: '🀄 MENANG', kong: 'KONG', pong: 'PONG', chow: 'CHOW' };
+const OPT_LABEL: Record<Opt, string> = { win: '🀄 MENANG', kong: 'KONG 杠', pong: 'PONG 碰', chow: 'CHI 吃' };
 const OPT_HELP: Record<Opt, string> = {
   win: 'ubin ini melengkapi tanganmu!',
   kong: 'kamu punya 3 ubin sama → jadi 4 (ambil ubin pengganti)',
   pong: 'kamu punya 2 ubin sama → jadi set 3',
-  chow: 'lengkapi urutan 3 angka (hanya dari pemain sebelummu)',
+  chow: 'lengkapi urutan 3 angka (hanya dari buangan pemain sebelummu)',
 };
 // sudut papan nama per posisi relatif (bawah, kiri, atas, kanan)
 const CORNER = ['bottom-[1%] left-[1%]', 'top-[1%] left-[1%]', 'top-[1%] right-[1%]', 'bottom-[1%] right-[1%]'];
@@ -133,18 +138,56 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
   const windOf = (p: MPlayer) => (p.wind === null ? null : p.wind);
 
   // tembok: cincin 68 tumpukan; sisi k = di depan order[k]
-  const ring = new Array<number>(68).fill(2);
+  const ring = new Array<number>(72).fill(2); // 144 ubin = 72 tumpukan, 18 per sisi
   if (s.breakAt) {
-    const b = s.breakAt.side * 17 + (17 - s.breakAt.stack);
+    const b = s.breakAt.side * 18 + (18 - s.breakAt.stack);
     const front = dealing ? s.deal.slice(0, dealStep!).reduce((n, d) => n + d.n, 0) : s.front;
-    for (let k = 0; k < front; k++) ring[(b + Math.floor(k / 2)) % 68]--;
-    for (let k = 0; k < s.back; k++) ring[(b - 1 - Math.floor(k / 2) + 68) % 68]--;
+    for (let k = 0; k < front; k++) ring[(b + Math.floor(k / 2)) % 72]--;
+    for (let k = 0; k < s.back; k++) ring[(b - 1 - Math.floor(k / 2) + 72) % 72]--;
   }
-  const breakIdx = s.breakAt ? s.breakAt.side * 17 + (17 - s.breakAt.stack) : -1;
+  const breakIdx = s.breakAt ? s.breakAt.side * 18 + (18 - s.breakAt.stack) : -1;
 
-  const myHand = me?.hand ?? [];
-  const shownHand = dealing ? myHand.slice(0, dealtTo(meSeat) ?? myHand.length) : myHand;
-  const drawnIdx = myTurn && s.drawn ? myHand.lastIndexOf(s.drawn) : -1;
+  // susunan pribadi rak: ubin yang masih ada tetap di posisinya, ubin baru masuk di kanan (hanya di browser ini)
+  const [arr, setArr] = useState<string[]>([]);
+  const myHand = useMemo(() => me?.hand ?? [], [me?.hand]);
+  const arranged = useMemo(() => {
+    const left = [...myHand];
+    const out: string[] = [];
+    for (const t of arr) {
+      const i = left.indexOf(t);
+      if (i >= 0) out.push(...left.splice(i, 1));
+    }
+    return [...out, ...left];
+  }, [arr, myHand]);
+  const shownHand = dealing ? myHand.slice(0, dealtTo(meSeat) ?? myHand.length) : arranged;
+  const drawnIdx = myTurn && s.drawn ? arranged.lastIndexOf(s.drawn) : -1;
+  // seret ubin di rak untuk menyusun (mouse & sentuh); klik biasa tetap memilih / membuang
+  const drag = useRef<{ k: number; x: number; y: number; moved: boolean } | null>(null);
+  const [dragK, setDragK] = useState<number | null>(null);
+  const onRackMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || dealing) return;
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
+      d.moved = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-k]');
+    const to = el ? Number(el.dataset.k) : -1;
+    if (to >= 0 && to !== d.k) {
+      const next = [...arranged];
+      next.splice(to, 0, ...next.splice(d.k, 1));
+      setArr(next);
+      setSel(null);
+      d.k = to;
+    }
+    setDragK(d.k);
+  };
+  const onRackUp = () => {
+    setDragK(null);
+    setTimeout(() => (drag.current = null)); // klik (sesudah pointerup) perlu tahu apakah tadi menyeret
+  };
+  const sortHand = () => setArr([...arranged].sort((a, b) => 'mpsz'.indexOf(a[0]) * 10 + Number(a[1]) - ('mpsz'.indexOf(b[0]) * 10 + Number(b[1]))));
 
   // ── teks penjelas di atas rak ──
   let hint: React.ReactNode;
@@ -153,9 +196,14 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
   else if (s.phase === 'break')
     hint = s.dealer === meSeat ? '🎲 Kamu bandar! Lempar dadu: jumlahnya menentukan tembok mana & tumpukan ke berapa yang dibongkar.' : `Menunggu bandar ${s.players[s.dealer].name} melempar dadu untuk membongkar tembok…`;
   else if (dealing) hint = `🀫 Membagi ubin: ${s.deal[Math.min(dealStep!, s.deal.length - 1)] ? `${s.players[s.deal[Math.min(dealStep!, s.deal.length - 1)].seat].name} mengambil ${s.deal[Math.min(dealStep!, s.deal.length - 1)].n} ubin` : ''} (4-4-4 searah jarum jam, lalu 1 untuk 3 pemain & 2 untuk bandar)`;
-  else if (claim) hint = `📣 ${s.players[s.last!.seat].name} membuang ${tileName(s.last!.tile)} — kamu bisa mengklaimnya! (${left} dtk)`;
+  else if (claim)
+    hint = s.robbing
+      ? `📣 ${s.players[s.last!.seat].name} menambah kong ${tileName(s.last!.tile)} — ubin itu melengkapi tanganmu, RAMPOK untuk menang! (${left} dtk)`
+      : `📣 ${s.players[s.last!.seat].name} membuang ${tileName(s.last!.tile)} — kamu bisa mengklaimnya! (${left} dtk)`;
   else if (myTurn)
-    hint = s.mine?.canWin ? '🀄 Tanganmu LENGKAP — tekan MENANG!' : `⏰ Giliranmu (${left} dtk): klik satu ubin untuk memilih, klik lagi (atau tombol Buang) untuk membuangnya.${s.drawn ? ' Ubin baru ada di paling kanan.' : ''}`;
+    hint = s.mine?.canWin ? '🀄 Tanganmu LENGKAP — tekan MENANG!' : `⏰ Giliranmu (${left} dtk): klik satu ubin untuk memilih, klik lagi (atau tombol Buang) untuk membuangnya.${s.drawn ? ' Ubin baru ada di paling kanan.' : ''} Seret ubin untuk menyusun.`;
+  else if (s.phase === 'claim' && s.nextDraw !== null)
+    hint = s.nextDraw === meSeat ? `🀫 ${s.players[s.last!.seat].name} membuang ${tileName(s.last!.tile)} — kamu mengambil ubin dalam ${left} dtk (atau tekan Ambil ubin).` : `${s.players[s.last!.seat].name} membuang ${tileName(s.last!.tile)} — ${s.players[s.nextDraw].name} mengambil ubin sebentar lagi…`;
   else if (s.phase === 'claim') hint = `Menunggu pemain lain memutuskan klaim atas ${tileName(s.last!.tile)}…`;
   else if (s.phase === 'turn') hint = `Giliran ${s.players[s.turn].name} (${WIND_NAME[s.players[s.turn].wind ?? 0]})…`;
 
@@ -174,7 +222,10 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
               👑 Bandar: {s.players[s.dealer].name} ({WIND[s.players[s.dealer].wind ?? 0]})
             </span>
           )}
-          <span className="rounded-full bg-elevated px-3 py-1">Angin putaran: 東 Timur</span>
+          <span className="rounded-full bg-elevated px-3 py-1">
+            Angin putaran: {WIND[s.round ?? 0]} {WIND_NAME[s.round ?? 0]}
+            {s.streak > 0 && ` · bandar bertahan ×${s.streak}`}
+          </span>
         </div>
 
         {/* ── meja ── */}
@@ -202,11 +253,11 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                 {/* tembok di depan pemain ini */}
                 {sideK >= 0 && s.breakAt && (
                   <div className="absolute bottom-[10.5%] left-[21%] flex w-[58%]">
-                    {Array.from({ length: 17 }, (_, j) => {
-                      const idx = sideK * 17 + j;
+                    {Array.from({ length: 18 }, (_, j) => {
+                      const idx = sideK * 18 + j;
                       const h = ring[idx];
                       return (
-                        <div key={j} className="relative w-[5.88%] px-[0.3%]">
+                        <div key={j} className="relative w-[5.55%] px-[0.3%]">
                           {idx === breakIdx && <span className="absolute -top-[120%] left-0 text-[9px] text-yellow-300">▼</span>}
                           <div className={cx('aspect-[3/4] rounded-[2px] transition-opacity duration-300', h === 0 ? 'opacity-0' : 'bg-emerald-700 ring-1 ring-emerald-950/60', h === 2 && 'shadow-[0_3px_0_#d6cdb6,0_4px_0_#166534]')} />
                         </div>
@@ -218,7 +269,7 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                 <div className="absolute left-[33%] top-[64%] flex w-[34%] flex-wrap content-start">
                   {p.discards.map((t, k) => (
                     <div key={k} className="w-[12.5%] p-[0.4%]">
-                      <MjTile t={t} glow={s.last?.seat === i && k === p.discards.length - 1 && (s.phase === 'claim' || s.phase === 'turn')} />
+                      <MjTile t={t} glow={!s.robbing && s.last?.seat === i && k === p.discards.length - 1 && (s.phase === 'claim' || s.phase === 'turn')} />
                     </div>
                   ))}
                 </div>
@@ -247,6 +298,13 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                   <div className="text-[11px] text-amber-300">
                     {w !== null ? WIND_NAME[w] : 'angin ?'} · {p.score} poin
                   </div>
+                  {p.flowers?.length > 0 && (
+                    <div className="mt-0.5 flex gap-px" title={`${p.flowers.length} bunga dibuka`}>
+                      {p.flowers.map((f) => (
+                        <MjTile key={f} t={f} className="w-3.5" />
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -301,7 +359,7 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
               ) : (
                 <>
                   <div className="text-lg font-bold">
-                    🀄 {s.players[s.result.winner].name} MENANG {s.result.self ? '(ambil sendiri)' : `dari buangan ${s.players[s.result.from!].name}`}
+                    🀄 {s.players[s.result.winner].name} MENANG {s.result.self ? '(ambil sendiri)' : `dari ${s.result.fan.some((f) => f.name === 'Rampok kong') ? 'kong' : 'buangan'} ${s.players[s.result.from!].name}`}
                   </div>
                   <div className="flex flex-wrap justify-center gap-1">
                     {s.result.melds.map((m, k) => (
@@ -316,6 +374,13 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                         <MjTile key={j} t={t} className="w-7" />
                       ))}
                     </div>
+                    {s.result.flowers.length > 0 && (
+                      <div className="flex rounded ring-2 ring-pink-400/60" title="Bunga">
+                        {s.result.flowers.map((f) => (
+                          <MjTile key={f} t={f} className="w-6" />
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap justify-center gap-1 text-xs">
                     {s.result.fan.map((f, k) => (
@@ -325,7 +390,7 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                     ))}
                   </div>
                   <div className="text-sm">
-                    {s.result.fan.reduce((n, f) => n + f.n, 0)} fan × 8 = <b>{s.result.points} poin</b> {s.result.self ? 'dari tiap lawan' : `× 3 dibayar ${s.players[s.result.from!].name}`}
+                    {Math.min(13, s.result.fan.reduce((n, f) => n + f.n, 0))} fan{s.result.fan.reduce((n, f) => n + f.n, 0) > 13 && ' (batas)'} × 8 = <b>{s.result.points} poin</b> {s.result.self ? 'dari tiap lawan' : `× 3 dibayar ${s.players[s.result.from!].name}`}
                   </div>
                 </>
               )}
@@ -349,7 +414,7 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                 o === 'chow' ? (
                   claim.chows.map((use) => (
                     <Button key={use.join()} size="sm" variant="soft" loading={busy} onClick={() => send('chow', { use })} title={OPT_HELP.chow}>
-                      CHOW {[...use, s.last!.tile].sort().map((t) => t[1]).join('-')}
+                      CHI 吃 {[...use, s.last!.tile].sort().map((t) => t[1]).join('-')}
                     </Button>
                   ))
                 ) : (
@@ -388,9 +453,14 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                 </div>
               )}
               {/* HP: rak 2 baris (ubin besar, mudah disentuh); layar lebih lebar: 1 baris */}
-              <div className="flex min-w-0 flex-1 flex-wrap items-end gap-y-4 pb-1 pt-4 sm:flex-nowrap sm:overflow-x-auto">
+              <div className="flex min-w-0 flex-1 flex-wrap items-end gap-y-4 pb-1 pt-4 sm:flex-nowrap sm:overflow-x-auto" onPointerMove={onRackMove} onPointerUp={onRackUp} onPointerCancel={onRackUp}>
                 {shownHand.map((t, k) => (
-                  <div key={`${k}-${t}`} className={cx(k === drawnIdx && 'ms-3', 'relative')}>
+                  <div
+                    key={`${k}-${t}`}
+                    data-k={k}
+                    onPointerDown={(e) => !dealing && (drag.current = { k, x: e.clientX, y: e.clientY, moved: false })}
+                    className={cx(k === drawnIdx && 'ms-3', 'relative cursor-grab touch-none transition-opacity', dragK === k && 'opacity-50')}
+                  >
                     {k === drawnIdx && <span className="absolute -top-4 left-0 text-[10px] font-bold text-success">baru</span>}
                     <MjTile
                       t={t}
@@ -399,6 +469,7 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                       onClick={
                         myTurn
                           ? () => {
+                              if (drag.current?.moved) return;
                               if (sel === k) void send('discard', { tile: t });
                               else setSel(k);
                             }
@@ -408,6 +479,20 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {me && !dealing && myHand.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+              <Button size="xs" variant="soft" color="neutral" icon="arrow-up-down" onClick={sortHand}>
+                Urutkan
+              </Button>
+              <span>Seret ubin di rak untuk menyusun set sesukamu.</span>
+              {s.nextDraw === meSeat && (
+                <Button size="sm" icon="hand" className="ms-auto" loading={busy} onClick={() => send('draw')}>
+                  Ambil ubin ({left})
+                </Button>
+              )}
             </div>
           )}
 
@@ -423,8 +508,8 @@ export default function Mahjong4Board({ view, act }: BoardProps<MView>) {
                   KONG {tileName(t)}
                 </Button>
               ))}
-              <Button variant={sel === null ? 'ghost' : 'solid'} color={sel === null ? 'neutral' : 'primary'} icon="arrow-down" disabled={sel === null} loading={busy} onClick={() => sel !== null && send('discard', { tile: myHand[sel] })}>
-                {sel === null ? 'Pilih ubin untuk dibuang' : `Buang ${tileName(myHand[sel])}`}
+              <Button variant={sel === null ? 'ghost' : 'solid'} color={sel === null ? 'neutral' : 'primary'} icon="arrow-down" disabled={sel === null} loading={busy} onClick={() => sel !== null && send('discard', { tile: arranged[sel] })}>
+                {sel === null ? 'Pilih ubin untuk dibuang' : `Buang ${tileName(arranged[sel])}`}
               </Button>
             </div>
           )}

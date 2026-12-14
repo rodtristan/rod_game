@@ -24,6 +24,7 @@ export const MENU_TREE: Seed[] = [
       { name: 'Mahjong 13 Ubin', icon: 'layers', route: '/games/mahjong4' },
       { name: 'Poker', icon: 'spade', route: '/games/poker' },
       { name: 'Kartu Kilat', icon: 'zap', route: '/games/kilat' },
+      { name: 'Catur', icon: 'crown', route: '/games/catur' },
       { name: 'Warung Sibuk', icon: 'utensils', route: '/games/diner' },
       { name: 'Empat Sejajar', icon: 'grid-3x3', route: '/games/connect4' },
       { name: 'XOX', icon: 'hash', route: '/games/tictactoe' },
@@ -46,15 +47,12 @@ const ADMIN_ONLY = ['Pengaturan', 'Pengguna', 'Role', 'Menu'];
 export async function seed(db: DB, log = console.log) {
   let order = 0;
   const ids = new Map<string, number>();
-  const fresh: number[] = []; // menu yang baru ditambahkan pada seed ini
   const put = async (s: Seed, parent: number | null) => {
     order += 10;
-    const added = await db
+    await db
       .insert(menus)
       .values({ MenuName: s.name, MenuType: s.children ? 'group' : 'page', Icon: s.icon, Route: s.route ?? null, ParentMenuID: parent, SortOrder: order })
-      .onConflictDoNothing()
-      .returning({ ID: menus.ID });
-    fresh.push(...added.map((x) => x.ID));
+      .onConflictDoNothing();
     const [row] = await db.select({ ID: menus.ID }).from(menus).where(eq(menus.MenuName, s.name));
     ids.set(s.name, row.ID);
     for (const c of s.children ?? []) await put(c, row.ID);
@@ -74,15 +72,15 @@ export async function seed(db: DB, log = console.log) {
   // role Pemain baru (belum punya menu) → semua menu non-pengaturan; setelah itu diatur admin lewat halaman Role
   const [has] = await db.select({ m: roleMenus.MenuID }).from(roleMenus).where(eq(roleMenus.RoleID, player.ID)).limit(1);
   if (!has) await db.insert(roleMenus).values(playerMenus.map((MenuID) => ({ RoleID: player.ID, MenuID })));
-  // permainan baru (rilis berikutnya) → otomatis terbuka untuk role yang sudah punya akses Lobi Room
-  const games = new Set((MENU_TREE.find((m) => m.name === 'Permainan')?.children ?? []).map((c) => ids.get(c.name)));
-  const newGames = fresh.filter((id) => games.has(id));
-  const lobby = ids.get('Lobi Room');
-  if (newGames.length && lobby) {
-    const holders = await db.select({ RoleID: roleMenus.RoleID }).from(roleMenus).where(eq(roleMenus.MenuID, lobby));
-    const rows = holders.flatMap((h) => newGames.map((MenuID) => ({ RoleID: h.RoleID, MenuID })));
-    if (rows.length) await db.insert(roleMenus).values(rows).onConflictDoNothing();
-  }
+  // semua permainan (termasuk yang baru dirilis) selalu terbuka untuk role Pemain & role lain yang punya Lobi Room
+  const games = (MENU_TREE.find((m) => m.name === 'Permainan')?.children ?? []).map((c) => ids.get(c.name)!);
+  const lobby = ids.get('Lobi Room')!;
+  const holders = await db.select({ RoleID: roleMenus.RoleID }).from(roleMenus).where(eq(roleMenus.MenuID, lobby));
+  const gameRoles = new Set([player.ID, ...holders.map((h) => h.RoleID)]);
+  await db
+    .insert(roleMenus)
+    .values([...gameRoles].flatMap((RoleID) => games.map((MenuID) => ({ RoleID, MenuID }))))
+    .onConflictDoNothing();
 
   const username = process.env.SEED_ADMIN_USERNAME || 'admin';
   const [exists] = await db

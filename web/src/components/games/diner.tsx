@@ -15,7 +15,7 @@ import { GameLogo } from '@/components/game-logos';
 import { useAsync } from '@/lib/hooks';
 import { fmtNumber } from '@/lib/format';
 import { useSession } from '@/lib/session';
-import { beep } from './common';
+import { beep, FullscreenButton, useFullscreen } from './common';
 
 const W = 1000;
 const H = 620;
@@ -69,8 +69,11 @@ const PASS: [number, number] = [930, 95];
 const SLOT_X = [470, 560, 650, 740, 830];
 const SLOT_Y = 95;
 const SPEED = 380;
+/** Tamu masuk & keluar lewat pintu (di bawah papan, kiri) dengan berjalan kaki. */
+const DOOR: [number, number] = [75, 700];
+const WALK = 240;
 
-type CState = 'queue' | 'reading' | 'order' | 'waitFood' | 'eating' | 'pay';
+type CState = 'queue' | 'toTable' | 'reading' | 'order' | 'waitFood' | 'eating' | 'pay' | 'leave';
 interface Customer {
   id: number;
   faces: string[];
@@ -81,8 +84,38 @@ interface Customer {
   table: number | null;
   dish: (typeof MENU)[number];
   timer: number;
+  /** posisi sekarang & tujuan jalan; face = arah hadap (1 kanan, -1 kiri) */
   x: number;
   y: number;
+  tx: number;
+  ty: number;
+  face: number;
+  moving: boolean;
+  mood?: 'happy' | 'angry';
+}
+const seatSpot = (t: number): [number, number] => [TABLES[t][0], TABLES[t][1] + 10];
+/** Gerakkan menuju (tx, ty); true = sudah tiba. */
+function walk(o: { x: number; y: number; tx: number; ty: number; face: number; moving: boolean }, speed: number, dt: number) {
+  const dx = o.tx - o.x;
+  const dy = o.ty - o.y;
+  const d = Math.hypot(dx, dy);
+  if (Math.abs(dx) > 2) o.face = dx > 0 ? 1 : -1;
+  o.moving = d > 1;
+  if (d <= speed * dt) {
+    o.x = o.tx;
+    o.y = o.ty;
+    return true;
+  }
+  o.x += (dx / d) * speed * dt;
+  o.y += (dy / d) * speed * dt;
+  return false;
+}
+const tidyQueue = (w: World) => w.customers.filter((q) => q.state === 'queue').forEach((q, k) => ([q.tx, q.ty] = QUEUE[k]));
+function leave(c: Customer, mood: 'happy' | 'angry') {
+  c.state = 'leave';
+  c.mood = mood;
+  c.table = null;
+  [c.tx, c.ty] = DOOR;
 }
 interface Task {
   kind: 'take' | 'drop' | 'pick' | 'serve' | 'pay' | 'clean';
@@ -104,7 +137,7 @@ interface World {
   nextId: number;
   customers: Customer[];
   dirty: boolean[];
-  waiter: { x: number; y: number; tickets: { table: number; dish: (typeof MENU)[number] }[]; dishes: { table: number; dish: (typeof MENU)[number] }[]; busy: number };
+  waiter: { x: number; y: number; face: number; moving: boolean; tickets: { table: number; dish: (typeof MENU)[number] }[]; dishes: { table: number; dish: (typeof MENU)[number] }[]; busy: number };
   tasks: Task[];
   cooking: { table: number; dish: (typeof MENU)[number]; left: number; total: number }[];
   counter: ({ table: number; dish: (typeof MENU)[number] } | null)[];
@@ -128,7 +161,7 @@ function newWorld(day = 0, total = 0): World {
     nextId: 1,
     customers: [],
     dirty: TABLES.map(() => false),
-    waiter: { x: 500, y: 340, tickets: [], dishes: [], busy: 0 },
+    waiter: { x: 500, y: 340, face: 1, moving: false, tickets: [], dishes: [], busy: 0 },
     tasks: [],
     cooking: [],
     counter: SLOT_X.map(() => null),
@@ -153,21 +186,21 @@ function reward(w: World, kind: string, base: number, x: number, y: number) {
   float(w, x, y, `+${base + bonus}${bonus ? ` combo×${w.combo + 1}` : ''}`);
 }
 
-function seat(w: World, c: Customer, table: number) {
-  c.state = 'reading';
+/** Tamu menuju meja (berjalan dari antrean, atau dari titik lepas seret); mulai baca menu setelah tiba. */
+function seat(w: World, c: Customer, table: number, from?: { x: number; y: number }) {
+  c.state = 'toTable';
   c.table = table;
-  c.timer = 2.5 + Math.random() * 2;
   c.hearts = Math.min(5, c.hearts + 1);
-  c.x = TABLES[table][0];
-  c.y = TABLES[table][1] - 10;
-  reward(w, 'seat', 5 * c.faces.length, c.x, c.y - 40);
+  if (from) [c.x, c.y] = [from.x, from.y];
+  [c.tx, c.ty] = seatSpot(table);
+  const [sx, sy] = seatSpot(table);
+  reward(w, 'seat', 5 * c.faces.length, sx, sy - 50);
   if (TABLES[table][3] === c.color) {
     w.score += 10 * c.faces.length;
-    float(w, c.x, c.y - 80, `🎨 kursi sewarna +${10 * c.faces.length}`);
+    float(w, sx, sy - 90, `🎨 kursi sewarna +${10 * c.faces.length}`);
   }
   beep(520, 0.05, 'triangle');
-  // rapikan antrean
-  w.customers.filter((q) => q.state === 'queue').forEach((q, k) => ([q.x, q.y] = QUEUE[k]));
+  tidyQueue(w);
 }
 
 /** Selesaikan tugas saat pelayan tiba. */
@@ -207,7 +240,7 @@ function perform(w: World, task: Task) {
     }
     case 'pay': {
       if (atTable?.state !== 'pay') return;
-      w.customers = w.customers.filter((c) => c !== atTable);
+      leave(atTable, 'happy');
       w.dirty[task.target] = true;
       w.served += atTable.faces.length;
       // bayaran per orang + tip dari sisa ♥ (tamu buru-buru memberi tip lebih besar)
@@ -234,37 +267,48 @@ function step(w: World, dt: number) {
   const day = DAYS[w.day];
   if (w.nextSpawn <= 0 && w.t < SHIFT - 15) {
     if (queue.length < QUEUE.length) {
-      const [x, y] = QUEUE[queue.length];
+      const [tx, ty] = QUEUE[queue.length];
       const r = Math.random();
       const size = r < day.big ? 3 + Math.round(Math.random()) : r < day.big + 0.35 ? 2 : 1;
       const type: CType = Math.random() < day.rush ? 'buru' : Math.random() < 0.2 ? 'santai' : 'biasa';
       const faces = Array.from({ length: size }, () => FACES[Math.floor(Math.random() * FACES.length)]);
-      w.customers.push({ id: w.nextId++, faces, color: Math.floor(Math.random() * COLORS.length), type, hearts: 5, state: 'queue', table: null, dish: MENU[Math.floor(Math.random() * MENU.length)], timer: 0, x, y });
+      const [x, y] = DOOR;
+      w.customers.push({ id: w.nextId++, faces, color: Math.floor(Math.random() * COLORS.length), type, hearts: 5, state: 'queue', table: null, dish: MENU[Math.floor(Math.random() * MENU.length)], timer: 0, x, y, tx, ty, face: 1, moving: true });
       beep(330, 0.06, 'sine', 0.02);
     }
     w.nextSpawn = day.spawn * (0.8 + Math.random() * 0.4);
   }
   // tamu
   for (const c of [...w.customers]) {
+    const arrived = walk(c, WALK, dt);
+    if (arrived && c.state === 'toTable') {
+      c.state = 'reading';
+      c.timer = 2.5 + Math.random() * 2;
+    }
+    if (arrived && c.state === 'leave') {
+      w.customers = w.customers.filter((x) => x !== c);
+      continue;
+    }
     const waiting = c.state === 'queue' || c.state === 'order' || c.state === 'waitFood' || c.state === 'pay';
     if (waiting) c.hearts -= (dt / (c.state === 'waitFood' ? 9 : 7)) * TYPES[c.type].drain;
     if (c.state === 'reading' || c.state === 'eating') {
       c.timer -= dt;
       if (c.timer <= 0) c.state = c.state === 'reading' ? 'order' : 'pay';
     }
-    if (c.hearts <= 0) {
-      w.customers = w.customers.filter((x) => x !== c);
-      if (c.table !== null) w.dirty[c.table] = true;
-      w.waiter.dishes = w.waiter.dishes.filter((d) => d.table !== c.table);
-      w.waiter.tickets = w.waiter.tickets.filter((d) => d.table !== c.table);
-      w.cooking = w.cooking.filter((d) => d.table !== c.table);
-      w.counter = w.counter.map((d) => (d && d.table === c.table ? null : d));
+    if (waiting && c.hearts <= 0) {
+      const t = c.table;
+      if (t !== null) w.dirty[t] = true;
+      w.waiter.dishes = w.waiter.dishes.filter((d) => d.table !== t);
+      w.waiter.tickets = w.waiter.tickets.filter((d) => d.table !== t);
+      w.cooking = w.cooking.filter((d) => d.table !== t);
+      w.counter = w.counter.map((d) => (d && d.table === t ? null : d));
       w.score = Math.max(0, w.score - 20);
       w.lost += c.faces.length;
       w.combo = 0;
       float(w, c.x, c.y - 40, '😡 −20');
       beep(150, 0.25, 'sawtooth', 0.04);
-      w.customers.filter((q) => q.state === 'queue').forEach((q, k) => ([q.x, q.y] = QUEUE[k]));
+      leave(c, 'angry');
+      tidyQueue(w);
     }
   }
   // dapur
@@ -278,28 +322,38 @@ function step(w: World, dt: number) {
   }
   // pelayan
   const wt = w.waiter;
+  wt.moving = false;
   if (wt.busy > 0) wt.busy -= dt;
   else if (w.tasks.length) {
     const [tx, ty] = posOf(w.tasks[0]);
-    const dx = tx - wt.x;
-    const dy = ty - wt.y;
-    const d = Math.hypot(dx, dy);
-    const mv = SPEED * dt;
-    if (d <= mv) {
-      wt.x = tx;
-      wt.y = ty;
-      perform(w, w.tasks.shift()!);
-    } else {
-      wt.x += (dx / d) * mv;
-      wt.y += (dy / d) * mv;
-    }
+    const go = { ...wt, tx, ty };
+    const arrived = walk(go, SPEED, dt);
+    Object.assign(wt, { x: go.x, y: go.y, face: go.face, moving: !arrived });
+    if (arrived) perform(w, w.tasks.shift()!);
   }
   for (const f of w.floats) f.t -= dt;
   w.floats = w.floats.filter((f) => f.t > 0);
   if (w.t >= SHIFT) w.over = true;
 }
 
-const BUBBLE: Record<CState, string> = { queue: '', reading: '📖', order: '✋', waitFood: '', eating: '😋', pay: '💰' };
+const BUBBLE: Record<CState, string> = { queue: '', toTable: '', reading: '📖', order: '✋', waitFood: '', eating: '😋', pay: '💰', leave: '' };
+
+/** Orang: kepala emoji, baju sewarna rombongan, kaki berayun saat induknya ber-class `walking` (lihat globals.css). */
+function Person({ head, shirt, legs, delay }: { head: string; shirt: string; legs: boolean; delay: number }) {
+  const lag = { animationDelay: `-${delay}s` };
+  return (
+    <span className="walker flex flex-col items-center" style={lag}>
+      <span className="text-4xl leading-none">{head}</span>
+      <span className="-mt-1 h-5 w-7 rounded-t-xl ring-1 ring-black/20" style={{ background: shirt }} />
+      {legs && (
+        <span className="flex gap-1">
+          <span className="leg h-3.5 w-2 origin-top rounded-b bg-slate-700" style={lag} />
+          <span className="leg h-3.5 w-2 origin-top rounded-b bg-slate-700" style={lag} />
+        </span>
+      )}
+    </span>
+  );
+}
 
 export default function Diner() {
   // loop & klik memutasi world (ref); render membaca salinan dangkal (w) yang disetel ±40×/detik
@@ -313,6 +367,7 @@ export default function Diner() {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const { me } = useSession();
+  const fs = useFullscreen();
   const toast = useToast();
   const board = useAsync(`lb:diner:${run}:${!!result}`, () => request<{ solo: { Name: string; best: number }[] }>('get', 'games/leaderboard', undefined, { query: { game: 'diner' } }));
 
@@ -414,14 +469,14 @@ export default function Diner() {
     const c = w.customers.find((q) => q.id === drag.id && q.state === 'queue');
     setDrag(null);
     if (c && i >= 0) {
-      if (fits(w, c, i)) seat(w, c, i);
+      if (fits(w, c, i)) seat(w, c, i, { x, y: y + 40 });
       else float(w, TABLES[i][0], TABLES[i][1] - 60, tableFree(w, i) ? `meja ${TABLES[i][2]} kursi — terlalu kecil` : 'meja belum siap');
       w.selected = null;
     }
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 p-3 sm:p-6 lg:flex-row">
+    <main className={cx('mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 p-3 sm:p-6 lg:flex-row', fs.full && 'max-w-none', fs.className)}>
       <div className="min-w-0 flex-1">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <GameLogo code="diner" className="size-10" />
@@ -439,6 +494,7 @@ export default function Diner() {
             </span>
             <span className="rounded-full bg-elevated px-3 py-1">😊 {w.served} · 😡 {w.lost}</span>
             {w.combo > 0 && <span className="animate-pop rounded-full bg-warning/20 px-3 py-1 font-bold text-warning">combo ×{w.combo + 1}</span>}
+            <FullscreenButton full={fs.full} toggle={fs.toggle} />
           </div>
         </div>
         <div
@@ -513,7 +569,8 @@ export default function Diner() {
             {/* tamu */}
             {w.customers.map((c) => {
               const dragging = drag?.id === c.id;
-              const [px, py] = dragging ? [drag.x, drag.y + 40] : c.state === 'queue' ? [c.x, c.y] : [c.x, c.y + 20];
+              const [px, py] = dragging ? [drag.x, drag.y + 40] : [c.x, c.y];
+              const standing = c.state === 'queue' || c.state === 'toTable' || c.state === 'leave';
               return (
                 <button
                   key={c.id}
@@ -525,30 +582,31 @@ export default function Diner() {
                     setDrag({ id: c.id, ...toBoard(e) });
                   }}
                   aria-label={`Rombongan ${c.faces.length} orang, baju ${COLORS[c.color].name}${TYPES[c.type].icon ? `, ${TYPES[c.type].label}` : ''}`}
-                  className={cx('absolute left-0 top-0 flex flex-col items-center will-change-transform', !dragging && 'transition-transform duration-500 ease-out', c.state === 'queue' && 'cursor-grab touch-none', dragging && 'pointer-events-none')}
+                  className={cx('absolute left-0 top-0 flex flex-col items-center will-change-transform', c.moving && !dragging && 'walking', c.state === 'queue' && 'cursor-grab touch-none', (dragging || c.state === 'leave') && 'pointer-events-none')}
                   style={{ transform: `translate(${px}px, ${py}px) translate(-50%, -100%) scale(${dragging ? 1.15 : w.selected === c.id ? 1.1 : 1})`, zIndex: dragging ? 55 : 30 }}
                 >
-                  {(BUBBLE[c.state] || c.state === 'waitFood') && (
+                  {(BUBBLE[c.state] || c.state === 'waitFood' || c.state === 'leave') && (
                     <span className={cx('mb-1 rounded-full bg-white px-2 py-0.5 text-xl shadow', (c.state === 'order' || c.state === 'pay') && 'animate-bounce')}>
-                      {c.state === 'waitFood' ? `⏳${c.dish.icon}` : BUBBLE[c.state]}
+                      {c.state === 'waitFood' ? `⏳${c.dish.icon}` : c.state === 'leave' ? (c.mood === 'angry' ? '😡' : '😊💸') : BUBBLE[c.state]}
                     </span>
                   )}
-                  <span className={cx('flex items-end rounded-full px-1 pb-0.5 drop-shadow', w.selected === c.id && 'ring-4 ring-sky-400')} style={{ background: `${COLORS[c.color].hex}55` }}>
+                  {/* rombongan berjalan berderet; baju = warna kursi favorit; menghadap arah jalan */}
+                  <span className={cx('flex items-end gap-0.5 rounded-2xl px-1 drop-shadow', w.selected === c.id && 'ring-4 ring-sky-400')} style={{ transform: `scaleX(${c.face})` }}>
                     {c.faces.map((f, k) => (
-                      <span key={k} className={cx('text-4xl', k > 0 && '-ms-3')}>{f}</span>
+                      <Person key={k} head={f} shirt={COLORS[c.color].hex} legs={standing || dragging} delay={k * 0.11} />
                     ))}
                   </span>
-                  {/* baju = warna kursi favorit */}
-                  <span className="-mt-1 h-2.5 rounded-full ring-1 ring-black/20" style={{ width: 18 + c.faces.length * 14, background: COLORS[c.color].hex }} />
-                  <span className="mt-0.5 rounded bg-black/45 px-1 text-[11px] leading-tight text-red-300">
-                    {TYPES[c.type].icon && <span className="me-0.5">{TYPES[c.type].icon}</span>}
-                    {'♥'.repeat(Math.max(0, Math.ceil(c.hearts)))}
-                  </span>
+                  {c.state !== 'leave' && (
+                    <span className="mt-0.5 rounded bg-black/45 px-1 text-[11px] leading-tight text-red-300">
+                      {TYPES[c.type].icon && <span className="me-0.5">{TYPES[c.type].icon}</span>}
+                      {'♥'.repeat(Math.max(0, Math.ceil(c.hearts)))}
+                    </span>
+                  )}
                 </button>
               );
             })}
             {/* pelayan */}
-            <div className="pointer-events-none absolute left-0 top-0 flex flex-col items-center will-change-transform" style={{ transform: `translate(${w.waiter.x}px, ${w.waiter.y}px) translate(-50%, -100%)`, zIndex: 40 }}>
+            <div className={cx('pointer-events-none absolute left-0 top-0 flex flex-col items-center will-change-transform', w.waiter.moving && 'walking')} style={{ transform: `translate(${w.waiter.x}px, ${w.waiter.y}px) translate(-50%, -100%)`, zIndex: 40 }}>
               <div className="flex gap-0.5">
                 {w.waiter.tickets.map((_, k) => (
                   <span key={k} className="text-lg">🧾</span>
@@ -560,10 +618,20 @@ export default function Diner() {
                   </span>
                 ))}
               </div>
-              <span className="flex size-14 items-center justify-center rounded-full border-4 border-white text-2xl font-black text-white shadow-xl" style={{ background: me?.user.Color ?? '#7c3aed' }}>
-                {me?.user.Name.slice(0, 1).toUpperCase() ?? '🙂'}
+              {/* pelayan: kepala inisial, kemeja putih + celemek warna pemain, kaki berayun saat berjalan */}
+              <span className="walker flex flex-col items-center">
+                <span className="z-10 flex size-12 items-center justify-center rounded-full border-4 border-white text-xl font-black text-white shadow-xl" style={{ background: me?.user.Color ?? '#7c3aed' }}>
+                  {me?.user.Name.slice(0, 1).toUpperCase() ?? '🙂'}
+                </span>
+                <span className="-mt-1.5 flex h-8 w-11 justify-center rounded-t-2xl bg-white shadow ring-1 ring-black/15">
+                  <span className="mt-2 h-6 w-6 rounded-t-md" style={{ background: me?.user.Color ?? '#7c3aed' }} />
+                </span>
+                <span className="flex gap-1.5">
+                  <span className="leg h-4 w-2.5 origin-top rounded-b bg-slate-800" />
+                  <span className="leg h-4 w-2.5 origin-top rounded-b bg-slate-800" />
+                </span>
               </span>
-              <span aria-hidden className="-mt-1.5 h-3 w-14 rounded-full bg-black/30 blur-[2px]" />
+              <span aria-hidden className="-mt-1 h-3 w-14 rounded-full bg-black/30 blur-[2px]" />
               {w.tasks.length > 0 && <span className="mt-0.5 rounded-full bg-sky-600 px-1.5 text-[11px] font-bold text-white">{w.tasks.length} tugas</span>}
             </div>
             {w.floats.map((f) => (

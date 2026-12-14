@@ -3,7 +3,7 @@
 // common.tsx — Potongan bersama papan permainan: dadu 3D (CSS), daftar pemain + giliran, log kejadian, suara kecil
 // ================================================================
 import { useEffect, useRef, useState } from 'react';
-import { cx, Icon } from '@/components/ui';
+import { Button, cx, Icon } from '@/components/ui';
 import type { Seat } from '@/api';
 import { useStoredValue } from '@/lib/hooks';
 
@@ -193,4 +193,40 @@ export function useNow(active = true) {
     return () => clearInterval(t);
   }, [active]);
   return now;
+}
+
+/**
+ * Mode layar penuh permainan: elemen jadi lapisan `fixed` di atas navigasi situs (jalan juga di Safari iPhone yang tidak
+ * punya Fullscreen API untuk halaman), plus layar penuh asli browser bila didukung. Esc / tombol lagi = keluar.
+ */
+export function useFullscreen() {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!full) return;
+    const off = () => !document.fullscreenElement && setFull(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setFull(false);
+    document.addEventListener('fullscreenchange', off);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('fullscreenchange', off);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [full]);
+  const toggle = () => {
+    if (full) {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      return setFull(false);
+    }
+    setFull(true);
+    void document.documentElement.requestFullscreen?.().catch(() => {}); // seluruh halaman → toast & dialog tetap tampil
+  };
+  return { full, toggle, className: full ? 'fixed inset-0 z-[45] overflow-y-auto bg-default' : '' };
+}
+
+export function FullscreenButton({ full, toggle }: { full: boolean; toggle: () => void }) {
+  return (
+    <Button size="xs" variant="ghost" color="neutral" icon={full ? 'minimize' : 'maximize'} onClick={toggle} aria-label={full ? 'Keluar layar penuh' : 'Layar penuh'} title={full ? 'Keluar layar penuh (Esc)' : 'Layar penuh'}>
+      <span className="hidden sm:inline">{full ? 'Keluar layar penuh' : 'Layar penuh'}</span>
+    </Button>
+  );
 }

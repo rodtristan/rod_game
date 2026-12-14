@@ -44,7 +44,9 @@ export default function UsersPage() {
     if (!form) return;
     setBusy(true);
     try {
-      const { ID, ...body } = form;
+      // hanya field yang diterima UserDto (baris tabel juga membawa LastLoginAt / CreatedAt → ditolak API)
+      const { ID, Username, Name, Email, Password, Color, IsActive, IsSuperAdmin, RoleIDs, MenuIDs } = form;
+      const body: Form = { Username, Name, Email, Password, Color, IsActive, IsSuperAdmin, RoleIDs, MenuIDs };
       if (!body.Password) delete body.Password;
       if (!me?.permissions.isSuperAdmin) delete body.IsSuperAdmin;
       await request(ID ? 'patch' : 'post', ID ? `users/${ID}` : 'users', body);
@@ -74,7 +76,7 @@ export default function UsersPage() {
 
   return (
     <>
-      <PageHeader title="Pengguna" actions={<Button icon="plus" onClick={() => setForm({ IsActive: true, RoleIDs: [], MenuIDs: [], Color: '#7c3aed' })}>Tambah</Button>}>
+      <PageHeader title="Pengguna" actions={<Button icon="plus" onClick={() => setForm({ IsActive: true, RoleIDs: (roles.data ?? []).filter((r) => r.RoleName.toLowerCase() === 'pemain').map((r) => r.ID), MenuIDs: [], Color: '#7c3aed' })}>Tambah</Button>}>
         <Input icon="search" placeholder="Cari nama / username…" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
       </PageHeader>
       <PageBody>

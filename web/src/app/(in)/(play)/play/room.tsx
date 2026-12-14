@@ -5,10 +5,11 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Button, Icon, Spinner, useToast } from '@/components/ui';
 import { GameLogo } from '@/components/game-logos';
 import { GuideButton } from '@/components/games/guide';
+import { FullscreenButton, useFullscreen } from '@/components/games/common';
 import { useRoom } from '@/lib/use-room';
 import { useSession } from '@/lib/session';
 import type { BoardProps } from '@/components/games/board-props';
@@ -26,6 +27,7 @@ const BOARDS: Record<string, React.ComponentType<BoardProps<any>>> = {
   poker: dynamic(() => import('@/components/games/poker-board'), { ssr: false, loading }),
   kilat: dynamic(() => import('@/components/games/kilat-board'), { ssr: false, loading }),
   mahjong4: dynamic(() => import('@/components/games/mahjong4-board'), { ssr: false, loading }),
+  catur: dynamic(() => import('@/components/games/catur-board'), { ssr: false, loading }),
   connect4: dynamic(() => import('@/components/games/grid-board'), { ssr: false, loading }),
   tictactoe: dynamic(() => import('@/components/games/grid-board'), { ssr: false, loading }),
 };
@@ -36,6 +38,15 @@ export function RoomPage({ id }: { id: string }) {
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+  const fs = useFullscreen();
+  // dibuka lewat tautan undangan: langsung duduk bila room masih menunggu & ada kursi (sekali per buka halaman — pemain
+  // yang dikeluarkan host tidak ikut masuk lagi)
+  const autoJoin = useRef(false);
+  useEffect(() => {
+    if (!view || autoJoin.current) return;
+    autoJoin.current = true;
+    if (view.room.Status === 'WAITING' && view.me < 0 && view.room.Seats.length < view.room.MaxPlayers) call('join').catch((e: Error) => toast(e.message, 'error'));
+  }, [view, call, toast]);
 
   const run = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
@@ -65,7 +76,7 @@ export function RoomPage({ id }: { id: string }) {
     });
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={`flex min-h-0 flex-1 flex-col ${fs.className}`}>
       <div className="flex flex-wrap items-center gap-2 border-b border-default bg-elevated/30 px-3 py-2 sm:px-6">
         <Link href={`/games/${room.GameCode}`} className="flex items-center gap-2 font-semibold text-highlighted">
           <GameLogo code={room.GameCode} className="size-7" />
@@ -83,6 +94,7 @@ export function RoomPage({ id }: { id: string }) {
         </button>
         <span className="ms-auto" />
         <GuideButton code={room.GameCode} auto={joined} />
+        {room.Status === 'PLAYING' && <FullscreenButton full={fs.full} toggle={fs.toggle} />}
         <span className={`flex items-center gap-1 text-xs ${online ? 'text-success' : 'text-warning'}`} title={online ? 'Tersambung real-time' : 'Menyambung ulang…'}>
           <span className={`size-2 rounded-full ${online ? 'bg-success' : 'animate-pulse bg-warning'}`} />
           {online ? 'Live' : 'Menyambung…'}

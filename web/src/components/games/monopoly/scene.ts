@@ -73,9 +73,9 @@ const INWARD: [number, number][] = [
   [-1, 0],
 ];
 
-const ICON: Record<string, string> = { chance: '❓', community: '🎁', tax: '💸', parking: '🅿️', gotojail: '👮', jail: '🔒', go: '🏁' };
-const STATION_ICON = ['🚢', '✈️', '🚆', '🚌'];
-const UTILITY_ICON: Record<number, string> = { 12: '⚡', 28: '💧' };
+export const ICON: Record<string, string> = { chance: '❓', community: '🎁', tax: '💸', parking: '🅿️', gotojail: '👮', jail: '🔒', go: '🏁' };
+export const STATION_ICON = ['🚢', '✈️', '🚆', '🚌'];
+export const UTILITY_ICON: Record<number, string> = { 12: '⚡', 28: '💧' };
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const words = text.split(' ');

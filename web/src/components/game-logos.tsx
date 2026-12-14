@@ -139,6 +139,19 @@ const LOGOS: Record<string, (c?: string) => ReactNode> = {
       <path d="M50 52 L40 72 H48 L44 88 L60 64 H51 L56 52 Z" fill="#facc15" stroke="#a16207" strokeWidth="1.5" />
     </Frame>
   ),
+  catur: (c) => (
+    <Frame id="catur" from="#78350f" to="#1c1917" className={c}>
+      {[0, 1, 2, 3].map((r) =>
+        [0, 1, 2, 3].map((k) => <rect key={`${r}${k}`} x={18 + k * 16} y={52 + r * 9} width="16" height="9" fill={(r + k) % 2 ? '#b58863' : '#f0d9b5'} transform="skewX(-12)" />),
+      )}
+      <text x="40" y="66" textAnchor="middle" fontSize="44" fill="#fafaf9" stroke="#292524" strokeWidth="1.5" fontFamily="serif">
+        ♞{'︎'}
+      </text>
+      <text x="68" y="70" textAnchor="middle" fontSize="40" fill="#1c1917" stroke="#a8a29e" strokeWidth="1" fontFamily="serif">
+        ♚{'︎'}
+      </text>
+    </Frame>
+  ),
   mahjong4: (c) => (
     <Frame id="mahjong4" from="#b91c1c" to="#7f1d1d" className={c}>
       {[

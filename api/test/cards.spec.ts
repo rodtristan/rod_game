@@ -62,6 +62,94 @@ describe('mahjong 4 pemain', () => {
     expect(isWin(h('m1 m1 m1 m2 m3 m4 m5 m6 m7 m8 m9 m9 m9 m5'), [])).toBe(true);
     expect(isWin(h('m1 m2 m4 p4 p5 p6 s7 s8 s9 z1 z1 z1 z5 z5'), [])).toBe(false);
     expect(isWin(h('p4 p5 p6 s7 s8 s9 z5 z5'), [{ kind: 'pong', tiles: h('z1 z1 z1') }, { kind: 'chow', tiles: h('m1 m2 m3') }])).toBe(true);
+    expect(isWin(h('m1 m9 p1 p9 s1 s9 z1 z2 z3 z4 z5 z6 z7 z7'), [])).toBe(true); // tiga belas yatim
+    expect(isWin(h('m1 m9 p1 p9 s1 s9 z1 z2 z3 z4 z5 z6 z7 m5'), [])).toBe(false);
+  });
+  /** Meja siap main: semua sudah duduk & ubin dibagi, giliran bandar. */
+  const ready = (humans = false) => {
+    const st = seats(4).map((x, i) => (humans && i === 0 ? { ...x, isBot: false } : x));
+    const s = mahjong4.init(st, mahjong4.settings({}));
+    while (s.phase !== 'turn') {
+      const m = mahjong4.bot(s, st.map((x) => ({ ...x, isBot: true })))!;
+      mahjong4.act(s, m.seat, m.action);
+    }
+    return { s, st };
+  };
+  it('jeda 2 detik sesudah buangan sebelum pemain berikutnya mengambil; pemain berikutnya boleh ambil lebih cepat', () => {
+    const { s, st } = ready(true);
+    const d = s.dealer;
+    s.players.forEach((p) => (p.hand = h('m1 m4 m7 p2 p5 p8 s3 s6 s9 z1 z2 z3 z5'))); // tidak ada yang bisa klaim m1
+    s.players[d].hand.push('m1');
+    mahjong4.act(s, d, { type: 'discard', tile: 'm1' });
+    expect(s.phase).toBe('claim');
+    expect(Object.keys(s.claims)).toEqual([]);
+    expect(mahjong4.bot(s, st)).toBeNull(); // masih jeda
+    const next = s.order[(s.order.indexOf(d) + 1) % 4];
+    expect(() => mahjong4.act(s, s.order[(s.order.indexOf(d) + 2) % 4], { type: 'draw' })).toThrow();
+    s.until = Date.now() - 1;
+    expect(mahjong4.bot(s, st)).toEqual({ seat: next, action: { type: 'draw' } });
+    mahjong4.act(s, next, { type: 'draw' });
+    expect(s.phase).toBe('turn');
+    expect(s.turn).toBe(next);
+  });
+  it('pong & chi dari buangan; rampok kong; skor tiga naga besar + bunga', () => {
+    const { s } = ready();
+    const d = s.dealer;
+    const nx = s.order[(s.order.indexOf(d) + 1) % 4];
+    const op = s.order[(s.order.indexOf(d) + 2) % 4];
+    const lst = s.order[(s.order.indexOf(d) + 3) % 4];
+    s.players[d].hand = h('m2 m5 m8 p1 p4 p7 s2 s5 s8 z1 z2 z3 z4 s1');
+    s.players[nx].hand = h('s2 s3 m1 m1 m1 p9 p9 p9 z6 z6 z6 z7 z7');
+    s.players[op].hand = h('s1 s1 m4 m4 m4 p3 p3 p3 m7 m8 m9 z5 z5');
+    s.players[lst].hand = h('m3 m6 m9 p2 p5 p8 s4 s6 s9 z1 z2 z3 z4');
+    mahjong4.act(s, d, { type: 'discard', tile: 's1' });
+    expect(s.claims[nx].opts).toContain('chow');
+    expect(s.claims[op].opts).toContain('pong');
+    mahjong4.act(s, nx, { type: 'chow', use: ['s2', 's3'] });
+    mahjong4.act(s, op, { type: 'pong' });
+    // pong mengalahkan chi
+    expect(s.turn).toBe(op);
+    expect(s.players[op].melds[0]).toEqual({ kind: 'pong', tiles: ['s1', 's1', 's1'] });
+    // op menambah kong dengan s1 ke-4 → lst yang menunggu s1 boleh merampok
+    s.players[op].hand.push('s1');
+    s.players[lst].hand = h('s2 s3 m1 m2 m3 p1 p2 p3 z7 z7 z7 m9 m9');
+    mahjong4.act(s, op, { type: 'kong', tile: 's1' });
+    expect(s.robbing).toBe(true);
+    expect(s.claims[lst].opts).toEqual(['win']);
+    for (const i of Object.keys(s.claims).map(Number)) if (i !== lst) mahjong4.act(s, i, { type: 'pass' });
+    mahjong4.act(s, lst, { type: 'win' });
+    expect(s.result?.winner).toBe(lst);
+    expect(s.result?.fan.map((f) => f.name)).toContain('Rampok kong');
+    expect(s.players[op].melds[0].kind).toBe('pong'); // kong dibatalkan
+  });
+  it('bandar bertahan bila menang / seri, berpindah bila pemain lain menang; angin kursi ikut berputar', () => {
+    const { s } = ready();
+    const d = s.dealer;
+    s.players[d].hand = h('m1 m2 m3 p4 p5 p6 s7 s8 s9 z5 z5 z5 z6 z6');
+    s.players[d].flowers = ['f1', 'f5'];
+    mahjong4.act(s, d, { type: 'win' });
+    const names = s.result!.fan.map((f) => f.name);
+    expect(names).toContain('Menang langit (bandar langsung lengkap)');
+    expect(names).toContain('Pung Naga Putih');
+    expect(s.result!.points).toBe(13 * 8); // batas 13 fan
+    mahjong4.act(s, d, { type: 'next' });
+    expect(s.dealer).toBe(d);
+    expect(s.players[d].wind).toBe(0);
+    // pemain lain menang → bandar pindah ke kanan
+    while (s.phase !== 'turn') {
+      const m = mahjong4.bot(s, seats(4))!;
+      mahjong4.act(s, m.seat, m.action);
+    }
+    const nx = s.order[(s.order.indexOf(d) + 1) % 4];
+    s.players[d].hand = h('m1 m4 m7 p2 p5 p8 s3 s6 s9 z1 z2 z3 z5 z5');
+    s.players[nx].hand = h('m2 m3 p4 p5 p6 s7 s8 s9 z6 z6 z6 z7 z7');
+    mahjong4.act(s, d, { type: 'discard', tile: 'm1' });
+    for (const i of Object.keys(s.claims).map(Number)) mahjong4.act(s, i, { type: i === nx ? 'win' : 'pass' });
+    expect(s.result?.winner).toBe(nx);
+    mahjong4.act(s, nx, { type: 'next' });
+    expect(s.dealer).toBe(nx);
+    expect(s.players[nx].wind).toBe(0);
+    expect(s.players[d].wind).toBe(3);
   });
   it('upacara: angin unik, bandar 14 ubin & lainnya 13, pembagian 4-4-4 lalu 2/1', () => {
     const st = seats(4);
@@ -79,14 +167,15 @@ describe('mahjong 4 pemain', () => {
     expect(s.players.map((p, i) => (i === s.dealer ? 14 : 13))).toEqual(s.players.map((p) => p.hand.length));
     expect(s.deal.map((d) => d.n)).toEqual([...Array(12).fill(4), 2, 1, 1, 1]);
     expect(s.deal[0].seat).toBe(s.dealer);
-    expect(s.wall.length).toBe(136 - 53);
+    expect(s.wall.length).toBe(144 - 53 - s.back); // bunga diganti dari belakang
+    expect(s.players.every((p) => p.hand.every((t) => t[0] !== 'f'))).toBe(true);
   });
-  it('20 permainan bot selesai; jumlah ubin selalu 136, poin berjumlah nol', () => {
+  it('20 permainan bot selesai; jumlah ubin selalu 144 (termasuk bunga), poin berjumlah nol', () => {
     for (let k = 0; k < 20; k++) {
       const s = run(mahjong4, 4, { hands: 4 }, (x: MState) => {
         if (x.phase === 'turn' || x.phase === 'claim') {
-          const n = x.wall.length + x.players.reduce((a, p) => a + p.hand.length + p.discards.length + p.melds.reduce((b, m) => b + m.tiles.length, 0), 0);
-          expect(n).toBe(136);
+          const n = x.wall.length + x.players.reduce((a, p) => a + p.hand.length + p.discards.length + p.flowers.length + p.melds.reduce((b, m) => b + m.tiles.length, 0), 0);
+          expect(n).toBe(144);
         }
       });
       expect(s.players.reduce((a, p) => a + p.score, 0)).toBe(0);

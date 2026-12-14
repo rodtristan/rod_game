@@ -105,12 +105,13 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
   const [maxPlayers, setMax] = useState(game.maxPlayers);
   const [s, setS] = useState({ startCash: 1500, salary: 200, maxRounds: 0, auction: true, jackpot: false, currency: 'USD' as Currency });
   const [target, setTarget] = useState(500);
+  const [level, setLevel] = useState(2);
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      const v = await request<RoomView>('post', 'games/rooms', { game: game.code, name, maxPlayers, settings: game.code === 'monopoly' ? s : game.code === 'kilat' ? { target } : undefined });
+      const v = await request<RoomView>('post', 'games/rooms', { game: game.code, name, maxPlayers, settings: game.code === 'monopoly' ? s : game.code === 'kilat' ? { target } : game.code === 'catur' ? { level } : undefined });
       onCreated(v.room.ID);
     } catch (err) {
       toast((err as Error).message, 'error');
@@ -146,6 +147,15 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
           <Field label="Target poin" hint="Pemenang babak mendapat poin kartu lawan; pertama mencapai target juara">
             <Select value={target} onChange={(e) => setTarget(Number(e.target.value))}>
               {[100, 200, 300, 500].map((n) => <option key={n} value={n}>{n} poin{n === 500 ? ' (standar)' : n === 100 ? ' (singkat)' : ''}</option>)}
+            </Select>
+          </Field>
+        )}
+        {game.code === 'catur' && (
+          <Field label="Tingkat bot" hint="Berlaku bila kamu menambahkan bot sebagai lawan">
+            <Select value={level} onChange={(e) => setLevel(Number(e.target.value))}>
+              <option value={1}>Mudah</option>
+              <option value={2}>Sedang</option>
+              <option value={3}>Sulit</option>
             </Select>
           </Field>
         )}
