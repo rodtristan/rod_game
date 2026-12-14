@@ -1,0 +1,557 @@
+@import 'tailwindcss';
+
+/* Mode gelap berbasis class (.dark di <html>) — diset skrip tema sebelum hidrasi */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Token warna = Nuxt UI v4 seperti dashboard-template.nuxt.dev (app.config: primary green, neutral zinc;
+ * palet hijau khas template di main.css). Nilai --ui-* sama dengan @nuxt/ui: terang bg white / elevated zinc-100,
+ * gelap bg zinc-900 / elevated zinc-800. Komponen memakai kelas semantik (bg-default, text-muted, ring-default, ...).
+ */
+:root {
+  --ui-primary: #00c16a; /* green-500 */
+  --ui-primary-strong: #00a155; /* green-600 */
+  --ui-primary-soft: #effdf5; /* green-50 */
+  --ui-bg: #ffffff;
+  --ui-bg-muted: #fafafa;
+  --ui-bg-elevated: #f4f4f5;
+  --ui-bg-accented: #e4e4e7;
+  --ui-bg-inverted: #18181b;
+  --ui-border: #e4e4e7;
+  --ui-border-muted: #e4e4e7;
+  --ui-border-accented: #d4d4d8;
+  --ui-border-inverted: #18181b;
+  --ui-text-dimmed: #a1a1aa;
+  --ui-text-muted: #71717a;
+  --ui-text-toned: #52525b;
+  --ui-text: #3f3f46;
+  --ui-text-highlighted: #18181b;
+  --ui-text-inverted: #ffffff;
+  --ui-error: #ef4444;
+  --ui-warning: #eab308;
+  --ui-info: #3b82f6;
+  --ui-success: #00c16a;
+  --ui-header-height: 4rem;
+  color-scheme: light;
+}
+
+.dark {
+  --ui-primary: #00dc82; /* green-400 */
+  --ui-primary-strong: #00c16a;
+  --ui-primary-soft: #052e16;
+  --ui-bg: #18181b;
+  --ui-bg-muted: #27272a;
+  --ui-bg-elevated: #27272a;
+  --ui-bg-accented: #3f3f46;
+  --ui-bg-inverted: #ffffff;
+  --ui-border: #27272a;
+  --ui-border-muted: #3f3f46;
+  --ui-border-accented: #3f3f46;
+  --ui-border-inverted: #ffffff;
+  --ui-text-dimmed: #71717a;
+  --ui-text-muted: #a1a1aa;
+  --ui-text-toned: #d4d4d8;
+  --ui-text: #e4e4e7;
+  --ui-text-highlighted: #ffffff;
+  --ui-text-inverted: #18181b;
+  --ui-error: #f87171;
+  --ui-warning: #facc15;
+  --ui-info: #60a5fa;
+  --ui-success: #00dc82;
+  color-scheme: dark;
+}
+
+/*
+ * Variasi warna tema (BACKLOG §UX7): data-accent di <html> (lib/theme.tsx); tanpa atribut = hijau bawaan di atas.
+ * Hanya warna utama yang berganti — status tetap: sukses hijau, galat merah, peringatan kuning, info biru.
+ * [data-accent] ditulis sesudah .dark (spesifisitas sama → yang belakang menang); .dark[data-accent] untuk mode gelap.
+ */
+[data-accent='blue'] {
+  --ui-primary: #3b82f6; /* blue-500 */
+  --ui-primary-strong: #2563eb;
+  --ui-primary-soft: #eff6ff;
+}
+.dark[data-accent='blue'] {
+  --ui-primary: #60a5fa;
+  --ui-primary-strong: #3b82f6;
+  --ui-primary-soft: #172554;
+}
+[data-accent='purple'] {
+  --ui-primary: #8b5cf6; /* violet-500 */
+  --ui-primary-strong: #7c3aed;
+  --ui-primary-soft: #f5f3ff;
+}
+.dark[data-accent='purple'] {
+  --ui-primary: #a78bfa;
+  --ui-primary-strong: #8b5cf6;
+  --ui-primary-soft: #2e1065;
+}
+[data-accent='yellow'] {
+  --ui-primary: #eab308; /* yellow-500 */
+  --ui-primary-strong: #ca8a04;
+  --ui-primary-soft: #fefce8;
+}
+.dark[data-accent='yellow'] {
+  --ui-primary: #facc15;
+  --ui-primary-strong: #eab308;
+  --ui-primary-soft: #422006;
+}
+/* teks putih di atas kuning tidak terbaca → warna gelap (mode gelap sudah gelap lewat text-inverted) */
+[data-accent='yellow']:not(.dark) .bg-primary:is(.text-inverted, .text-white) {
+  color: #422006;
+}
+[data-accent='orange'] {
+  --ui-primary: #f97316; /* orange-500 */
+  --ui-primary-strong: #ea580c;
+  --ui-primary-soft: #fff7ed;
+}
+.dark[data-accent='orange'] {
+  --ui-primary: #fb923c;
+  --ui-primary-strong: #f97316;
+  --ui-primary-soft: #431407;
+}
+[data-accent='teal'] {
+  --ui-primary: #14b8a6; /* teal-500 */
+  --ui-primary-strong: #0d9488;
+  --ui-primary-soft: #f0fdfa;
+}
+.dark[data-accent='teal'] {
+  --ui-primary: #2dd4bf;
+  --ui-primary-strong: #14b8a6;
+  --ui-primary-soft: #042f2e;
+}
+[data-accent='pink'] {
+  --ui-primary: #ec4899; /* pink-500 */
+  --ui-primary-strong: #db2777;
+  --ui-primary-soft: #fdf2f8;
+}
+.dark[data-accent='pink'] {
+  --ui-primary: #f472b6;
+  --ui-primary-strong: #ec4899;
+  --ui-primary-soft: #500724;
+}
+
+/* Nova — variasi istimewa: violet + gradien violet → fuchsia → cyan, netral lavender / luar angkasa, aurora lembut */
+[data-accent='nova'] {
+  --ui-primary: #7c3aed; /* violet-600 */
+  --ui-primary-strong: #6d28d9;
+  --ui-primary-soft: #f5f3ff;
+  --ui-nova-gradient: linear-gradient(135deg, #7c3aed 0%, #c026d3 55%, #0891b2 100%);
+  --ui-bg-muted: #faf9ff;
+  --ui-bg-elevated: #f3f1fe;
+  --ui-bg-accented: #e6e1fb;
+  --ui-border: #e9e5fb;
+  --ui-border-muted: #e9e5fb;
+  --ui-border-accented: #d9d2f7;
+}
+.dark[data-accent='nova'] {
+  --ui-primary: #a78bfa;
+  --ui-primary-strong: #8b5cf6;
+  --ui-primary-soft: #1e1538;
+  --ui-bg: #0c0a1d;
+  --ui-bg-muted: #15122b;
+  --ui-bg-elevated: #1a1633;
+  --ui-bg-accented: #2a2550;
+  --ui-border: #221d40;
+  --ui-border-muted: #2e2852;
+  --ui-border-accented: #2e2852;
+  --ui-text-inverted: #0c0a1d;
+}
+/* latar utama solid (tombol, lencana, indikator) bergradien; teks selalu putih agar terbaca di kedua mode */
+[data-accent='nova'] .bg-primary {
+  background-image: var(--ui-nova-gradient);
+}
+[data-accent='nova'] .bg-primary:is(.text-inverted, .text-white) {
+  color: #ffffff;
+}
+[data-accent='nova'] .lx-shell {
+  background-image:
+    radial-gradient(55rem 28rem at 105% -12%, rgb(139 92 246 / 0.1), transparent 65%),
+    radial-gradient(45rem 26rem at -8% 108%, rgb(34 211 238 / 0.08), transparent 65%);
+}
+.dark[data-accent='nova'] .lx-shell {
+  background-image:
+    radial-gradient(55rem 28rem at 105% -12%, rgb(139 92 246 / 0.16), transparent 65%),
+    radial-gradient(45rem 26rem at -8% 108%, rgb(34 211 238 / 0.1), transparent 65%);
+}
+[data-accent='nova'] ::selection {
+  background: rgb(139 92 246 / 0.3);
+}
+
+@theme inline {
+  --color-primary: var(--ui-primary);
+  --color-primary-strong: var(--ui-primary-strong);
+  --color-primary-soft: var(--ui-primary-soft);
+  --color-elevated: var(--ui-bg-elevated);
+  --color-error: var(--ui-error);
+  --color-warning: var(--ui-warning);
+  --color-info: var(--ui-info);
+  --color-success: var(--ui-success);
+  --font-sans: var(--font-public-sans), 'Public Sans', sans-serif;
+}
+
+/*
+ * Latar default/muted/accented/inverted sengaja BUKAN warna @theme: --color-default akan ikut membuat
+ * text-default / border-default / ring-default (= putih) yang bentrok dengan utilitas teks & garis di bawah.
+ * elevated aman (tidak ada text-elevated) sehingga tetap warna tema agar bg-elevated/50 dsb. berlaku.
+ */
+@utility bg-default {
+  background-color: var(--ui-bg);
+}
+@utility bg-muted {
+  background-color: var(--ui-bg-muted);
+}
+@utility bg-accented {
+  background-color: var(--ui-bg-accented);
+}
+@utility bg-inverted {
+  background-color: var(--ui-bg-inverted);
+}
+@utility text-toned {
+  color: var(--ui-text-toned);
+}
+@utility text-inverted {
+  color: var(--ui-text-inverted);
+}
+@utility ring-accented {
+  --tw-ring-color: var(--ui-border-accented);
+}
+@utility text-default {
+  color: var(--ui-text);
+}
+@utility text-highlighted {
+  color: var(--ui-text-highlighted);
+}
+@utility text-muted {
+  color: var(--ui-text-muted);
+}
+@utility text-dimmed {
+  color: var(--ui-text-dimmed);
+}
+@utility border-default {
+  border-color: var(--ui-border);
+}
+@utility border-muted {
+  border-color: var(--ui-border-muted);
+}
+@utility border-accented {
+  border-color: var(--ui-border-accented);
+}
+@utility ring-default {
+  --tw-ring-color: var(--ui-border);
+}
+@utility divide-default {
+  & > :not(:last-child) {
+    border-color: var(--ui-border);
+  }
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border-accented) transparent;
+}
+
+/*
+ * Tabel ala template (HomeSales / Customers): border-separate, baris kepala bg-elevated/50 membulat
+ * dengan border-y, sel isi border-b. Tanpa layer → menang atas padding utilitas lama di tiap halaman;
+ * warna teks di layer components → utilitas (text-highlighted, text-right) tetap berlaku.
+ */
+table.ui-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 100%;
+}
+table.ui-table > thead > tr > th {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: color-mix(in oklab, var(--ui-bg-elevated) 50%, transparent);
+  border-top: 1px solid var(--ui-border);
+  border-bottom: 1px solid var(--ui-border);
+}
+table.ui-table > thead > tr > th:first-child {
+  border-left: 1px solid var(--ui-border);
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+table.ui-table > thead > tr > th:last-child {
+  border-right: 1px solid var(--ui-border);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+table.ui-table > tbody > tr > td {
+  padding: 1rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  border-bottom: 1px solid var(--ui-border);
+}
+table.ui-table > tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+table.ui-table > tbody,
+table.ui-table > tbody > tr {
+  border: 0;
+}
+@layer components {
+  table.ui-table > thead > tr > th {
+    color: var(--ui-text-highlighted);
+    text-align: start;
+  }
+  table.ui-table > tbody > tr > td {
+    color: var(--ui-text-muted);
+  }
+  table.ui-table > tbody > tr[data-clickable]:hover > td {
+    background: color-mix(in oklab, var(--ui-bg-elevated) 50%, transparent);
+  }
+}
+
+/*
+ * Input tanggal / jam / bulan (komponen Input → DateInput, BACKLOG §UX2-4).
+ * iOS Safari: input tanggal kosong tampil tanpa teks & menyusut → tinggi minimum, teks rata kiri, petunjuk "Pilih …".
+ * Desktop: indikator bawaan dibentangkan transparan di atas seluruh input → klik di mana saja membuka pemilih.
+ */
+.lx-date > input {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 2rem;
+  line-height: 1.25rem;
+  text-align: start;
+}
+.lx-date > input::-webkit-date-and-time-value {
+  text-align: start;
+  min-height: 1.25rem;
+}
+.lx-date > input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+/* kosong & tidak sedang diisi: pola bawaan ("mm/dd/yyyy") disembunyikan, diganti petunjuk */
+.lx-date > input[data-empty]:not(:focus) {
+  color: transparent;
+}
+.lx-date > input:not([data-empty]) ~ .lx-date-hint,
+.lx-date > input:focus ~ .lx-date-hint {
+  display: none;
+}
+
+/*
+ * Isi halaman (PageBody) = kolom flex yang bisa digulir. Anak ber-overflow hidden (kartu) punya tinggi minimum 0 sehingga
+ * ikut MENYUSUT dan isinya terpotong tanpa bisa digulir — anak langsung tidak boleh menyusut (BACKLOG §UX2-3).
+ */
+main.lx-page > * {
+  flex-shrink: 0;
+}
+
+/* Pemindai QR kamera (components/pos/qr-scanner.tsx, BACKLOG §UX2-25): garis pindai naik-turun di dalam bingkai */
+@keyframes lx-qr-scan {
+  0%,
+  100% {
+    top: 8%;
+  }
+  50% {
+    top: 90%;
+  }
+}
+.lx-qr-line {
+  animation: lx-qr-scan 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lx-qr-line {
+    animation: none;
+    top: 50%;
+  }
+}
+
+/* Halaman ditanam di web Lunox lain (iframe, BACKLOG §W3): sembunyikan sidebar & tombol shell */
+html[data-embed] .lx-chrome {
+  display: none !important;
+}
+
+/* Latar animasi halaman login (AuthBackdrop) — warna dari token tema, berhenti saat "kurangi gerakan" */
+.lx-auth-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--ui-border);
+}
+.lx-auth-line {
+  stroke: var(--ui-border-accented);
+}
+.lx-auth-pulse {
+  stroke: var(--ui-primary);
+  stroke-dasharray: 70 930;
+  stroke-dashoffset: 1000;
+  opacity: 0.85;
+  animation: lx-auth-flow 9s linear infinite;
+}
+.lx-auth-pulse:nth-of-type(5) {
+  animation-duration: 12s;
+  animation-delay: -5s;
+}
+.lx-auth-pulse:nth-of-type(6) {
+  animation-duration: 15s;
+  animation-delay: -9s;
+}
+.lx-auth-glow-stop {
+  stop-color: var(--ui-primary);
+  stop-opacity: 0.16;
+}
+.lx-auth-glow-stop + .lx-auth-glow-stop {
+  stop-opacity: 0;
+}
+.lx-auth-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lx-auth-drift 18s ease-in-out infinite alternate;
+}
+@keyframes lx-auth-flow {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes lx-auth-drift {
+  to {
+    transform: translate(60px, 40px) scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lx-auth-pulse,
+  .lx-auth-glow {
+    animation: none;
+  }
+}
+
+/* Pratinjau cetak dokumen (components/data/entity-table.tsx, BACKLOG §ACC8-12): saat dicetak hanya .print-root yang tampil */
+@media print {
+  body:has(> .print-root) > :not(.print-root) {
+    display: none !important;
+  }
+  .print-root {
+    position: static !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+}
+
+/*
+ * Muat halaman berurutan (BACKLOG §UX7, user 29-11-2026): isi halaman muncul lembut dari atas ke bawah — bagian halaman,
+ * lalu kartu di dalam grid, lalu baris tabel — setiap kali dipasang (buka halaman, pindah tab, data selesai dimuat).
+ * Berlaku sama di SEMUA App & ERP: PageBody (.lx-page) identik di semua web dan file ini dibagi bersama.
+ * Akhir animasi = transform none → elemen fixed / sticky di dalamnya tidak terpengaruh.
+ */
+@keyframes lx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.lx-page > *,
+.lx-page .grid > *,
+.lx-page tbody > tr {
+  animation: lx-rise 0.48s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.lx-page > :nth-child(2) { animation-delay: 70ms; }
+.lx-page > :nth-child(3) { animation-delay: 140ms; }
+.lx-page > :nth-child(4) { animation-delay: 210ms; }
+.lx-page > :nth-child(5) { animation-delay: 280ms; }
+.lx-page > :nth-child(n + 6) { animation-delay: 350ms; }
+.lx-page .grid > :nth-child(2) { animation-delay: 60ms; }
+.lx-page .grid > :nth-child(3) { animation-delay: 120ms; }
+.lx-page .grid > :nth-child(4) { animation-delay: 180ms; }
+.lx-page .grid > :nth-child(5) { animation-delay: 240ms; }
+.lx-page .grid > :nth-child(6) { animation-delay: 300ms; }
+.lx-page .grid > :nth-child(n + 7) { animation-delay: 360ms; }
+.lx-page tbody > tr { animation-duration: 0.36s; }
+.lx-page tbody > tr:nth-child(2) { animation-delay: 30ms; }
+.lx-page tbody > tr:nth-child(3) { animation-delay: 60ms; }
+.lx-page tbody > tr:nth-child(4) { animation-delay: 90ms; }
+.lx-page tbody > tr:nth-child(5) { animation-delay: 120ms; }
+.lx-page tbody > tr:nth-child(6) { animation-delay: 150ms; }
+.lx-page tbody > tr:nth-child(7) { animation-delay: 180ms; }
+.lx-page tbody > tr:nth-child(8) { animation-delay: 210ms; }
+.lx-page tbody > tr:nth-child(9) { animation-delay: 240ms; }
+.lx-page tbody > tr:nth-child(n + 10) { animation-delay: 270ms; }
+@media (prefers-reduced-motion: reduce) {
+  .lx-page > *,
+  .lx-page .grid > *,
+  .lx-page tbody > tr {
+    animation: none;
+  }
+}
+@media print {
+  .lx-page > *,
+  .lx-page .grid > *,
+  .lx-page tbody > tr {
+    animation: none;
+  }
+}
+
+/* ── rod_game: animasi permainan ── */
+@keyframes drop {
+  from {
+    transform: translateY(var(--drop, -300%));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.animate-pop {
+  animation: pop 0.35s ease-out;
+}
+@keyframes card-flip {
+  from {
+    transform: perspective(800px) rotateY(90deg) scale(0.8);
+    opacity: 0;
+  }
+  to {
+    transform: perspective(800px) rotateY(0) scale(1);
+    opacity: 1;
+  }
+}
+.animate-card {
+  animation: card-flip 0.5s cubic-bezier(0.2, 0.8, 0.25, 1.1);
+}
+
+/* bidak berdiri di papan Board3D: batalkan putaran papan sehingga menghadap kamera, bertumpu di kaki */
+.b3d-stand {
+  transform-origin: 50% 100%;
+  transform: rotateZ(calc(-1 * var(--rz, 0deg))) rotateX(calc(-1 * var(--rx, 0deg)));
+  transition: transform 0.5s;
+}

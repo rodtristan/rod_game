@@ -1,0 +1,980 @@
+{
+  "id": "20165282-016b-41b8-b3dd-7a0e9bfd0bb5",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "Auth.Menus": {
+      "name": "Menus",
+      "schema": "Auth",
+      "columns": {
+        "ID": {
+          "name": "ID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "MenuName": {
+          "name": "MenuName",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MenuType": {
+          "name": "MenuType",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'page'"
+        },
+        "Icon": {
+          "name": "Icon",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Route": {
+          "name": "Route",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ParentMenuID": {
+          "name": "ParentMenuID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "SortOrder": {
+          "name": "SortOrder",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "IsActive": {
+          "name": "IsActive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "Menus_ParentMenuID_idx": {
+          "name": "Menus_ParentMenuID_idx",
+          "columns": [
+            {
+              "expression": "ParentMenuID",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "Menus_ParentMenuID_Menus_ID_fk": {
+          "name": "Menus_ParentMenuID_Menus_ID_fk",
+          "tableFrom": "Menus",
+          "tableTo": "Menus",
+          "schemaTo": "Auth",
+          "columnsFrom": [
+            "ParentMenuID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "Menus_MenuName_unique": {
+          "name": "Menus_MenuName_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "MenuName"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "Auth.RoleMenus": {
+      "name": "RoleMenus",
+      "schema": "Auth",
+      "columns": {
+        "ID": {
+          "name": "ID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "RoleID": {
+          "name": "RoleID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MenuID": {
+          "name": "MenuID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "RoleMenus_MenuID_idx": {
+          "name": "RoleMenus_MenuID_idx",
+          "columns": [
+            {
+              "expression": "MenuID",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "RoleMenus_RoleID_Roles_ID_fk": {
+          "name": "RoleMenus_RoleID_Roles_ID_fk",
+          "tableFrom": "RoleMenus",
+          "tableTo": "Roles",
+          "schemaTo": "Auth",
+          "columnsFrom": [
+            "RoleID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "RoleMenus_MenuID_Menus_ID_fk": {
+          "name": "RoleMenus_MenuID_Menus_ID_fk",
+          "tableFrom": "RoleMenus",
+          "tableTo": "Menus",
+          "schemaTo": "Auth",
+          "columnsFrom": [
+            "MenuID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "RoleMenus_RoleID_MenuID_key": {
+          "name": "RoleMenus_RoleID_MenuID_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "RoleID",
+            "MenuID"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "Auth.Roles": {
+      "name": "Roles",
+      "schema": "Auth",
+      "columns": {
+        "ID": {
+          "name": "ID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "RoleName": {
+          "name": "RoleName",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "RoleDescription": {
+          "name": "RoleDescription",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "IsAdmin": {
+          "name": "IsAdmin",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "IsActive": {
+          "name": "IsActive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "Roles_RoleName_lower_key": {
+          "name": "Roles_RoleName_lower_key",
+          "columns": [
+            {
+              "expression": "lower(\"RoleName\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "Game.RoomPlayers": {
+      "name": "RoomPlayers",
+      "schema": "Game",
+      "columns": {
+        "ID": {
+          "name": "ID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "RoomID": {
+          "name": "RoomID",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "UserID": {
+          "name": "UserID",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "IsWinner": {
+          "name": "IsWinner",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "RoomPlayers_UserID_idx": {
+          "name": "RoomPlayers_UserID_idx",
+          "columns": [
+            {
+              "expression": "UserID",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "RoomPlayers_RoomID_Rooms_ID_fk": {
+          "name": "RoomPlayers_RoomID_Rooms_ID_fk",
+          "tableFrom": "RoomPlayers",
+          "tableTo": "Rooms",
+          "schemaTo": "Game",
+          "columnsFrom": [
+            "RoomID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "RoomPlayers_UserID_Users_ID_fk": {
+          "name": "RoomPlayers_UserID_Users_ID_fk",
+          "tableFrom": "RoomPlayers",
+          "tableTo": "Users",
+          "schemaTo": "Auth",
+          "columnsFrom": [
+            "UserID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "RoomPlayers_RoomID_UserID_key": {
+          "name": "RoomPlayers_RoomID_UserID_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "RoomID",
+            "UserID"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "Game.Rooms": {
+      "name": "Rooms",
+      "schema": "Game",
+      "columns": {
+        "ID": {
+          "name": "ID",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "Code": {
+          "name": "Code",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "GameCode": {
+          "name": "GameCode",
+          "type": "varchar(30)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Name": {
+          "name": "Name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Status": {
+          "name": "Status",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'WAITING'"
+        },
+        "HostUserID": {
+          "name": "HostUserID",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MaxPlayers": {
+          "name": "MaxPlayers",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Seats": {
+          "name": "Seats",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "Settings": {
+          "name": "Settings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "State": {
+          "name": "State",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Version": {
+          "name": "Version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "WinnerSeat": {
+          "name": "WinnerSeat",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "StartedAt": {
+          "name": "StartedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "FinishedAt": {
+          "name": "FinishedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "Rooms_Status_GameCode_idx": {
+          "name": "Rooms_Status_GameCode_idx",
+          "columns": [
+            {
+              "expression": "Status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "GameCode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "Rooms_UpdatedAt_idx": {
+          "name": "Rooms_UpdatedAt_idx",
+          "columns": [
+            {
+              "expression": "UpdatedAt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "Rooms_HostUserID_Users_ID_fk": {
+          "name": "Rooms_HostUserID_Users_ID_fk",
+          "tableFrom": "Rooms",
+          "tableTo": "Users",
+          "schemaTo": "Auth",
+          "columnsFrom": [
+            "HostUserID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "Rooms_Code_unique": {
+          "name": "Rooms_Code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "Code"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "Game.Scores": {
+      "name": "Scores",
+      "schema": "Game",
+      "columns": {
+        "ID": {
+          "name": "ID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "UserID": {
+          "name": "UserID",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "GameCode": {
+          "name": "GameCode",
+          "type": "varchar(30)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Score": {
+          "name": "Score",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Meta": {
+          "name": "Meta",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "Scores_GameCode_Score_idx": {
+          "name": "Scores_GameCode_Score_idx",
+          "columns": [
+            {
+              "expression": "GameCode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "Score",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "Scores_UserID_idx": {
+          "name": "Scores_UserID_idx",
+          "columns": [
+            {
+              "expression": "UserID",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "Scores_UserID_Users_ID_fk": {
+          "name": "Scores_UserID_Users_ID_fk",
+          "tableFrom": "Scores",
+          "tableTo": "Users",
+          "schemaTo": "Auth",
+          "columnsFrom": [
+            "UserID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "Auth.UserMenus": {
+      "name": "UserMenus",
+      "schema": "Auth",
+      "columns": {
+        "ID": {
+          "name": "ID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "UserID": {
+          "name": "UserID",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "MenuID": {
+          "name": "MenuID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "UserMenus_MenuID_idx": {
+          "name": "UserMenus_MenuID_idx",
+          "columns": [
+            {
+              "expression": "MenuID",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "UserMenus_UserID_Users_ID_fk": {
+          "name": "UserMenus_UserID_Users_ID_fk",
+          "tableFrom": "UserMenus",
+          "tableTo": "Users",
+          "schemaTo": "Auth",
+          "columnsFrom": [
+            "UserID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "UserMenus_MenuID_Menus_ID_fk": {
+          "name": "UserMenus_MenuID_Menus_ID_fk",
+          "tableFrom": "UserMenus",
+          "tableTo": "Menus",
+          "schemaTo": "Auth",
+          "columnsFrom": [
+            "MenuID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "UserMenus_UserID_MenuID_key": {
+          "name": "UserMenus_UserID_MenuID_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "UserID",
+            "MenuID"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "Auth.UserRoles": {
+      "name": "UserRoles",
+      "schema": "Auth",
+      "columns": {
+        "ID": {
+          "name": "ID",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "UserID": {
+          "name": "UserID",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "RoleID": {
+          "name": "RoleID",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "UserRoles_RoleID_idx": {
+          "name": "UserRoles_RoleID_idx",
+          "columns": [
+            {
+              "expression": "RoleID",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "UserRoles_UserID_Users_ID_fk": {
+          "name": "UserRoles_UserID_Users_ID_fk",
+          "tableFrom": "UserRoles",
+          "tableTo": "Users",
+          "schemaTo": "Auth",
+          "columnsFrom": [
+            "UserID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "UserRoles_RoleID_Roles_ID_fk": {
+          "name": "UserRoles_RoleID_Roles_ID_fk",
+          "tableFrom": "UserRoles",
+          "tableTo": "Roles",
+          "schemaTo": "Auth",
+          "columnsFrom": [
+            "RoleID"
+          ],
+          "columnsTo": [
+            "ID"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "UserRoles_UserID_RoleID_key": {
+          "name": "UserRoles_UserID_RoleID_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "UserID",
+            "RoleID"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "Auth.Users": {
+      "name": "Users",
+      "schema": "Auth",
+      "columns": {
+        "ID": {
+          "name": "ID",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "Username": {
+          "name": "Username",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Name": {
+          "name": "Name",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Email": {
+          "name": "Email",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Password": {
+          "name": "Password",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "Color": {
+          "name": "Color",
+          "type": "varchar(9)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "Bio": {
+          "name": "Bio",
+          "type": "varchar(300)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "IsActive": {
+          "name": "IsActive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "IsSuperAdmin": {
+          "name": "IsSuperAdmin",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "TokenVersion": {
+          "name": "TokenVersion",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "LastLoginAt": {
+          "name": "LastLoginAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "CreatedAt": {
+          "name": "CreatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "UpdatedAt": {
+          "name": "UpdatedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "Users_Username_lower_key": {
+          "name": "Users_Username_lower_key",
+          "columns": [
+            {
+              "expression": "lower(\"Username\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "Auth": "Auth",
+    "Game": "Game"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
