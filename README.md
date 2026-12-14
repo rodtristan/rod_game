@@ -11,7 +11,7 @@ Portal game internal: Juragan Nusantara (papan bisnis 3D), Ludo, Ular Tangga, Em
 
 ```bash
 cd api && npm ci && npm run db:setup && npm run start:dev   # http://localhost:4000, DB PGlite di api/.pglite
-cd web && npm ci && npm run dev                              # http://localhost:3000
+cd web && npm ci && npm run dev                              # http://localhost:3005
 ```
 
 Login awal: `admin` / `admin12345` (ubah lewat `SEED_ADMIN_*` sebelum deploy). Pengguna lain dibuat di **Pengaturan → Pengguna**.
