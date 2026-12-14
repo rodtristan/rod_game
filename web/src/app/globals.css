@@ -607,6 +607,25 @@ html[data-embed] .lx-chrome {
 .walking .walker {
   animation: walk-bob 0.36s ease-in-out infinite;
 }
+/* Monopoly: selisih uang muncul, naik sedikit, lalu hilang (forwards = tetap tak terlihat sesudahnya) */
+@keyframes delta {
+  0% {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  12%,
+  75% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+.animate-delta {
+  animation: delta 2.8s ease-out forwards;
+}
 @media (prefers-reduced-motion: reduce) {
   .animate-hop,
   .animate-float,

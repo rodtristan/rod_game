@@ -43,6 +43,7 @@ interface Meta {
 }
 
 const TOKEN_NAMES = ['Bidak', 'Topi', 'Mobil', 'Berlian', 'Cincin', 'Bola'];
+const PHASE_LABEL: Record<MState['phase'], string> = { turn: '', buy: 'memutuskan beli', auction: 'menawar di lelang', trade: 'menjawab tawaran tukar', debt: 'mengumpulkan uang untuk utang', over: '' };
 
 export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
   const meta = useMeta<Meta>('monopoly');
@@ -87,8 +88,8 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
       const c = s.card;
       queueMicrotask(() => setCard(c));
       beep(740, 0.15, 'triangle');
-      const t = setTimeout(() => setCard((x) => (x?.seq === c.seq ? null : x)), 4500);
-      return () => clearTimeout(t);
+      // tanpa clearTimeout: s.card berganti objek tiap poll → cleanup dulu membatalkan timer dan kartu tak pernah menutup
+      setTimeout(() => setCard((x) => (x?.seq === c.seq ? null : x)), 4500);
     }
   }, [s.card]);
   // giliranku → bunyi
@@ -99,6 +100,16 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
     if (myAct && !prevMy.current) beep(880, 0.12, 'sine', 0.05);
     prevMy.current = myAct;
   }, [myAct]);
+  // selisih uang tiap pemain (sewa, gaji, beli…) → angka +/− melayang di kartu pemain; hilang sendiri lewat animasi CSS
+  const cashKey = s.players.map((x) => x.cash).join();
+  const prevCash = useRef(cashKey);
+  const [delta, setDelta] = useState<{ key: string; d: number[] } | null>(null);
+  useEffect(() => {
+    const before = prevCash.current.split(',').map(Number);
+    prevCash.current = cashKey;
+    const d = cashKey.split(',').map((c, i) => Number(c) - (before[i] ?? Number(c)));
+    if (d.some(Boolean)) queueMicrotask(() => setDelta({ key: cashKey, d }));
+  }, [cashKey]);
 
   const send = async (type: string, payload?: Record<string, unknown>) => {
     setBusy(type);
@@ -114,11 +125,29 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
   const board = meta?.board ?? [];
   const p = s.players[me];
   const tileName = (i: number) => board[i]?.name ?? `Petak ${i}`;
+  const who = actor != null ? s.players[actor] : undefined;
+  const last = s.log.at(-1);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      {/* papan 3D */}
-      <div className="relative min-h-[55vh] flex-1 bg-gradient-to-b from-slate-900 to-emerald-950 lg:min-h-0">
+      <div className="flex min-h-[62vh] flex-1 flex-col lg:min-h-0">
+      {/* status: siapa yang harus bertindak sekarang + kejadian terbaru (sebelumnya hanya terlihat di log kecil) */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 bg-slate-950 px-3 py-2 text-sm text-white" aria-live="polite">
+        {s.phase === 'over' || !who ? (
+          <span className="rounded-full bg-amber-500 px-2.5 py-0.5 font-semibold">🏆 Permainan selesai</span>
+        ) : (
+          <span className={cx('flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold', myAct && 'ring-2 ring-yellow-300')} style={{ background: who.color }}>
+            {myAct ? 'Giliranmu' : `Giliran ${who.name}`}
+          </span>
+        )}
+        {s.phase !== 'over' && <span className="text-white/60">{s.phase === 'turn' ? `di ${tileName(s.players[s.turn].pos)}` : PHASE_LABEL[s.phase]}</span>}
+        {last && (
+          <span key={last.seq} className="animate-pop min-w-0 basis-full truncate font-medium sm:basis-0 sm:flex-1">
+            {last.t}
+          </span>
+        )}
+      </div>
+      <div className="relative min-h-0 flex-1 bg-gradient-to-b from-slate-900 to-emerald-950">
         {flat ? meta && <Board2D board={meta.board} groups={meta.groups} s={s} fmt={(v) => fmtMoney(cur, v, true)} onTile={setTileInfo} /> : <div ref={host} className="absolute inset-0" />}
         {!meta && <div className="absolute inset-0 flex items-center justify-center text-white/70">Menyiapkan papan…</div>}
         <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
@@ -153,12 +182,19 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
           </button>
         )}
       </div>
+      </div>
 
       {/* panel */}
       <aside className="flex w-full shrink-0 flex-col border-default bg-default lg:w-[24rem] lg:border-s">
         <ul className="grid grid-cols-2 gap-1.5 border-b border-default p-2 sm:grid-cols-3 lg:grid-cols-2">
           {s.players.map((pl, i) => (
-            <li key={i} className={cx('flex items-center gap-2 rounded-lg p-2 ring-1', i === s.turn && s.phase !== 'over' ? 'bg-primary/10 ring-primary/60' : 'ring-default', pl.out && 'opacity-40')}>
+            <li key={i} className={cx('relative flex items-center gap-2 rounded-lg p-2', i === actor && s.phase !== 'over' ? 'bg-primary/10 ring-2 ring-primary' : 'ring-1 ring-default', pl.out && 'opacity-40')}>
+              {delta?.d[i] ? (
+                <span key={delta.key} className={cx('animate-delta pointer-events-none absolute right-1.5 top-1 rounded bg-default px-1 text-xs font-black shadow', delta.d[i] > 0 ? 'text-success' : 'text-error')}>
+                  {delta.d[i] > 0 ? '+' : '−'}
+                  {fmtMoney(cur, Math.abs(delta.d[i]), true)}
+                </span>
+              ) : null}
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: pl.color }} title={TOKEN_NAMES[i % 6]}>
                 {seats[i]?.isBot ? <Icon name="bot" className="size-4" /> : pl.name.slice(0, 1).toUpperCase()}
               </span>
@@ -189,7 +225,7 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
-          {tab === 'aksi' && <Actions s={s} me={me} board={board} busy={busy} send={send} onTrade={() => setTrading(true)} tileName={tileName} />}
+          {tab === 'aksi' && <Actions s={s} me={me} board={board} groups={meta?.groups ?? {}} busy={busy} send={send} onTrade={() => setTrading(true)} onAssets={() => setTab('aset')} tileName={tileName} />}
           {tab === 'aset' && p && <Assets s={s} me={me} board={board} groups={meta?.groups ?? {}} send={send} busy={busy} />}
           {tab === 'log' && <Log items={s.log} className="max-h-[60vh]" />}
         </div>
@@ -206,7 +242,7 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
   );
 }
 
-function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; me: number; board: Tile[]; busy: string | null; send: (t: string, p?: Record<string, unknown>) => void; onTrade: () => void; tileName: (i: number) => string }) {
+function Actions({ s, me, board, groups, busy, send, onTrade, onAssets, tileName }: { s: MState; me: number; board: Tile[]; groups: Record<string, string>; busy: string | null; send: (t: string, p?: Record<string, unknown>) => void; onTrade: () => void; onAssets: () => void; tileName: (i: number) => string }) {
   const p = s.players[me];
   const rate = moneyRate(s.settings.currency);
   const [bid, setBid] = useState(''); // teks mentah: dibulatkan / dibatasi saat kirim, bukan per ketikan
@@ -219,7 +255,7 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
     const t = board[s.players[s.turn].pos];
     return (
       <div className="flex flex-col gap-3">
-        <TileCard tile={t} s={s} />
+        <TileCard tile={t} s={s} board={board} groups={groups} buyer={s.turn} mine={s.turn === me} />
         {s.turn === me ? (
           <div className="grid grid-cols-2 gap-2">
             <Button icon="hand-coins" loading={busy === 'buy'} disabled={p.cash < (t?.price ?? 0)} onClick={() => send('buy')}>
@@ -330,13 +366,32 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
   }
 
   // fase turn
-  if (s.turn !== me) return <p className="py-6 text-center text-sm text-muted">Giliran <b>{turnName}</b>…</p>;
+  if (s.turn !== me)
+    return (
+      <div className="flex flex-col items-center gap-2 py-6 text-center text-sm text-muted">
+        <span className="size-3 animate-ping rounded-full" style={{ background: s.players[s.turn]?.color }} />
+        <p>
+          Menunggu <b style={{ color: s.players[s.turn]?.color }}>{turnName}</b> jalan…
+        </p>
+        <p className="text-xs">Sambil menunggu: lihat tab Asetku, atau klik petak di papan untuk melihat harga & sewa.</p>
+      </div>
+    );
   const canRoll = !s.rolled || s.again;
+  const STEPS = ['Lempar dadu', 'Kelola aset (opsional)', 'Akhiri giliran'];
   return (
     <div className="flex flex-col gap-3">
-      <div className="rounded-xl bg-primary px-3 py-2 text-center text-sm font-semibold text-inverted shadow-lg shadow-primary/30">
-        {p.inJail && !s.rolled ? '🔒 Kamu di penjara' : canRoll ? (s.again ? 'Dadu ganda! Lempar lagi' : 'Giliranmu — lempar dadu') : 'Kelola aset atau akhiri giliran'}
+      <div className="text-center">
+        <div className="text-base font-bold text-highlighted">{p.inJail && !s.rolled ? '🔒 Kamu di penjara' : canRoll ? (s.again ? '🎲 Dadu ganda! Lempar lagi' : '🎲 Giliranmu') : '✅ Dadu sudah dilempar'}</div>
+        <div className="text-xs text-muted">Kamu di {tileName(p.pos)} · uang {fmtMoney(s.settings.currency, p.cash)}</div>
       </div>
+      {/* langkah giliran: yang menyala = yang bisa dilakukan sekarang */}
+      <ol className="grid grid-cols-3 gap-1 text-center text-[11px] leading-tight">
+        {STEPS.map((l, k) => (
+          <li key={l} className={cx('rounded-lg px-1 py-1.5', (canRoll ? k === 0 : k > 0) ? 'bg-primary/15 font-semibold text-primary ring-1 ring-primary/40' : 'bg-elevated text-muted')}>
+            {k + 1}. {l}
+          </li>
+        ))}
+      </ol>
       {p.inJail && !s.rolled && (
         <div className="grid grid-cols-2 gap-2">
           <Button variant="soft" icon="hand-coins" loading={busy === 'payBail'} disabled={p.cash < 50} onClick={() => send('payBail')}>Bayar {fmtMoney(s.settings.currency, 50)}</Button>
@@ -345,53 +400,98 @@ function Actions({ s, me, board, busy, send, onTrade, tileName }: { s: MState; m
         </div>
       )}
       {canRoll ? (
-        <Button size="md" icon="dices" loading={busy === 'roll'} onClick={() => send('roll')} className="animate-pulse">
+        <Button size="md" icon="dices" loading={busy === 'roll'} onClick={() => send('roll')} className="py-3 text-base shadow-lg shadow-primary/30">
           Lempar dadu
         </Button>
       ) : (
-        <Button size="md" icon="check" loading={busy === 'end'} onClick={() => send('end')}>
+        <Button size="md" icon="check" loading={busy === 'end'} onClick={() => send('end')} className="py-3 text-base shadow-lg shadow-primary/30">
           Akhiri giliran
         </Button>
       )}
       <Button variant="soft" color="neutral" icon="arrow-left-right" onClick={onTrade}>
         Tawarkan tukar ke pemain lain
       </Button>
-      <p className="text-xs text-muted">Bangun rumah, jual, gadai & tebus di tab <b>Asetku</b>. Klik petak di papan untuk melihat detailnya.</p>
+      {fullGroups(s, board, me).length > 0 ? (
+        <Button variant="soft" icon="building-2" onClick={onAssets}>
+          Bangun rumah / hotel ({fullGroups(s, board, me).length} grup siap)
+        </Button>
+      ) : (
+        <p className="text-xs text-muted">
+          🏗️ Ingin membangun rumah? Kuasai dulu <b>semua kota satu warna</b>, lalu bangun di tab{' '}
+          <button type="button" onClick={onAssets} className="font-semibold text-primary underline">
+            Asetku
+          </button>
+          . Klik petak di papan untuk melihat harga & sewanya.
+        </p>
+      )}
     </div>
   );
 }
 
+/** Grup kota yang semua kotanya milik `seat` (syarat membangun). */
+const fullGroups = (s: MState, board: Tile[], seat: number) =>
+  [...new Set(board.filter((t) => t.type === 'property' && s.props[t.i]?.owner === seat).map((t) => t.group!))].filter((g) => board.every((t) => t.group !== g || s.props[t.i]?.owner === seat));
+
 function Assets({ s, me, board, groups, send, busy }: { s: MState; me: number; board: Tile[]; groups: Record<string, string>; send: (t: string, p?: Record<string, unknown>) => void; busy: string | null }) {
+  const cur = s.settings.currency;
+  const p = s.players[me];
   const mine = board.filter((t) => s.props[t.i]?.owner === me);
-  const canManage = (s.turn === me && s.phase === 'turn') || (s.phase === 'debt' && s.debt?.seat === me);
-  if (!mine.length) return <p className="py-6 text-center text-sm text-muted">Belum punya properti.</p>;
-  const byGroup = Object.entries(Object.groupBy(mine, (t) => t.group ?? t.type));
+  const myTurn = s.turn === me && s.phase === 'turn';
+  const canManage = myTurn || (s.phase === 'debt' && s.debt?.seat === me);
+  const keys = [...new Set(mine.map((t) => t.group ?? t.type))];
+  const ready = fullGroups(s, board, me).length > 0;
   return (
     <div className="flex flex-col gap-3">
-      {!canManage && <p className="rounded-lg bg-elevated px-3 py-2 text-xs text-muted">Kelola aset saat giliranmu (atau saat berutang).</p>}
-      {byGroup.map(([g, tiles]) => {
-        const full = board.filter((t) => t.group === g).every((t) => s.props[t.i]?.owner === me);
+      {/* aturan bangun ditulis gamblang (sebelumnya hanya ikon + tanpa penjelasan) — sama dengan validasi engine */}
+      <details className="rounded-lg bg-elevated px-3 py-2 text-xs text-muted" open={!ready}>
+        <summary className="cursor-pointer font-semibold text-highlighted">🏗️ Cara membangun rumah & hotel</summary>
+        <ol className="mt-1.5 list-decimal space-y-1 ps-4">
+          <li>Kuasai <b>semua kota satu warna</b> (beli, menang lelang, atau tukar). Sewa dasarnya langsung ×2.</li>
+          <li>Saat <b>giliranmu</b>, tekan <b>Bangun rumah</b> di kota grup itu — boleh sebelum atau sesudah lempar dadu.</li>
+          <li>Bangun <b>merata</b>: tiap kota segrup harus punya jumlah rumah sama sebelum ditambah lagi.</li>
+          <li>Setelah 4 rumah, bangun sekali lagi jadi <b>🏨 hotel</b> (sewa tertinggi).</li>
+        </ol>
+      </details>
+      {!canManage && mine.length > 0 && <p className="rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">Tombol aktif saat giliranmu (atau saat berutang).</p>}
+      {!mine.length && <p className="py-6 text-center text-sm text-muted">Belum punya properti. Beli kota saat mendarat di petak yang belum dimiliki.</p>}
+      {keys.map((g) => {
+        const all = board.filter((t) => (t.group ?? t.type) === g);
+        const own = all.filter((t) => s.props[t.i]?.owner === me);
+        const city = all[0]?.type === 'property';
+        const full = own.length === all.length;
+        const minH = Math.min(...all.map((t) => s.props[t.i]?.houses ?? 0));
+        const pawned = all.some((t) => s.props[t.i]?.mortgaged);
+        const ownerOf = (i: number) => (s.props[i]?.owner != null ? s.players[s.props[i].owner!].name : 'belum dibeli');
         return (
           <div key={g} className="overflow-hidden rounded-xl ring-1 ring-default">
             <div className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-white" style={{ background: groups[g] ?? '#64748b' }}>
-              {g === 'station' ? 'Transportasi' : g === 'utility' ? 'Utilitas' : 'Grup kota'}
-              {full && <Badge className="ms-auto bg-white/25 text-white">Grup penuh ★</Badge>}
+              {g === 'station' ? 'Transportasi' : g === 'utility' ? 'Utilitas' : 'Grup kota'} · {own.length}/{all.length}
+              {full && city && <Badge className="ms-auto bg-white/25 text-white">Grup penuh ★ bisa bangun</Badge>}
             </div>
+            {city && !full && (
+              <p className="bg-elevated/60 px-3 py-1.5 text-xs text-muted">
+                🔒 Belum bisa bangun. Kuasai juga:{' '}
+                {all
+                  .filter((t) => s.props[t.i]?.owner !== me)
+                  .map((t) => `${t.name} (${ownerOf(t.i)})`)
+                  .join(', ')}
+              </p>
+            )}
             <ul className="divide-y divide-(--ui-border)">
-              {tiles!.map((t) => {
+              {own.map((t) => {
                 const pr = s.props[t.i];
+                const rent = t.rent && (pr.houses ? t.rent[pr.houses] : t.rent[0] * (full ? 2 : 1));
+                const why = pawned ? 'Tebus dulu kota segrup yang digadaikan' : pr.houses >= 5 ? 'Sudah hotel (maksimal)' : pr.houses > minH ? 'Bangun merata: tambah dulu di kota lain segrup' : p.cash < (t.house ?? 0) ? 'Uang tidak cukup' : (pr.houses === 4 ? s.bank.hotels < 1 : s.bank.houses < 1) ? 'Stok bank habis' : null;
                 return (
-                  <li key={t.i} className="flex items-center gap-2 px-3 py-2">
+                  <li key={t.i} className="flex flex-col gap-1.5 px-3 py-2">
+                    <div className="flex items-center gap-2">
                     <div className="min-w-0 flex-1">
                       <div className={cx('truncate text-sm font-medium text-highlighted', pr.mortgaged && 'line-through opacity-60')}>{t.name}</div>
-                      <div className="text-xs text-muted">{pr.mortgaged ? 'digadaikan' : pr.houses === 5 ? '🏨 hotel' : pr.houses ? '🏠'.repeat(pr.houses) : 'tanpa bangunan'}</div>
+                      <div className="text-xs text-muted">
+                        {pr.mortgaged ? 'digadaikan — tidak menarik sewa' : pr.houses === 5 ? '🏨 hotel' : pr.houses ? '🏠'.repeat(pr.houses) : 'tanpa bangunan'}
+                        {rent && !pr.mortgaged ? ` · sewa ${fmtMoney(cur, rent)}` : ''}
+                      </div>
                     </div>
-                    {t.type === 'property' && full && !pr.mortgaged && (
-                      <>
-                        <Button size="xs" variant="soft" icon="plus" title={`Bangun (${fmtMoney(s.settings.currency, t.house)})`} disabled={!canManage || s.phase === 'debt' || pr.houses >= 5} loading={busy === 'build'} onClick={() => send('build', { tile: t.i })} />
-                        <Button size="xs" variant="soft" color="neutral" icon="minus" title={`Jual bangunan (+${fmtMoney(s.settings.currency, (t.house ?? 0) / 2)})`} disabled={!canManage || !pr.houses} onClick={() => send('sell', { tile: t.i })} />
-                      </>
-                    )}
                     {pr.mortgaged ? (
                       <Button size="xs" variant="soft" title={`Tebus ${fmtMoney(s.settings.currency, Math.ceil(((t.price ?? 0) / 2) * 1.1))}`} disabled={!canManage || s.phase === 'debt'} onClick={() => send('unmortgage', { tile: t.i })}>
                         Tebus
@@ -400,6 +500,20 @@ function Assets({ s, me, board, groups, send, busy }: { s: MState; me: number; b
                       <Button size="xs" variant="ghost" color="neutral" title={`Gadai (+${fmtMoney(s.settings.currency, (t.price ?? 0) / 2)})`} disabled={!canManage || pr.houses > 0} onClick={() => send('mortgage', { tile: t.i })}>
                         Gadai
                       </Button>
+                    )}
+                    </div>
+                    {city && full && !pr.mortgaged && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button size="xs" icon="plus" disabled={!myTurn || !!why} loading={busy === 'build'} onClick={() => send('build', { tile: t.i })}>
+                          {pr.houses === 4 ? 'Bangun hotel' : 'Bangun rumah'} · {fmtMoney(cur, t.house)}
+                        </Button>
+                        {pr.houses > 0 && (
+                          <Button size="xs" variant="soft" color="neutral" icon="minus" disabled={!canManage} onClick={() => send('sell', { tile: t.i })}>
+                            Jual +{fmtMoney(cur, (t.house ?? 0) / 2)}
+                          </Button>
+                        )}
+                        <span className={cx('text-[11px]', why ? 'text-muted' : 'text-success')}>{why ?? (t.rent && `sewa naik jadi ${fmtMoney(cur, t.rent[pr.houses + 1])}`)}</span>
+                      </div>
                     )}
                   </li>
                 );
@@ -412,13 +526,23 @@ function Assets({ s, me, board, groups, send, busy }: { s: MState; me: number; b
   );
 }
 
-function TileCard({ tile, s }: { tile?: Tile; s: MState }) {
+/** Kartu petak yang ditawarkan untuk dibeli: harga, sewa, kepemilikan grup, dan sisa uang bila dibeli. */
+function TileCard({ tile, s, board, groups, buyer, mine }: { tile?: Tile; s: MState; board: Tile[]; groups: Record<string, string>; buyer: number; mine: boolean }) {
   if (!tile) return null;
+  const cur = s.settings.currency;
+  const set = board.filter((x) => (tile.group ? x.group === tile.group : x.type === tile.type));
+  const owned = set.filter((x) => s.props[x.i]?.owner === buyer).length;
+  const left = s.players[buyer].cash - (tile.price ?? 0);
+  const rent = tile.type === 'station' ? `${fmtMoney(cur, 25)}–${fmtMoney(cur, 200)} (makin banyak makin mahal)` : tile.type === 'utility' ? '4× / 10× angka dadu' : tile.rent && `${fmtMoney(cur, tile.rent[0])} · hotel ${fmtMoney(cur, tile.rent[5])}`;
   return (
     <div className="overflow-hidden rounded-xl bg-default shadow ring-1 ring-default">
-      <div className="p-3 text-center">
-        <div className="text-lg font-bold text-highlighted">{tile.name}</div>
-        {tile.price && <div className="text-sm text-muted">Harga {fmtMoney(s.settings.currency, tile.price)}</div>}
+      <div className="h-3" style={{ background: (tile.group && groups[tile.group]) || '#64748b' }} />
+      <div className="flex flex-col gap-1 p-3 text-sm">
+        <div className="text-center text-lg font-bold text-highlighted">{tile.name}</div>
+        {tile.price != null && <div className="text-center text-2xl font-black text-primary">{fmtMoney(cur, tile.price)}</div>}
+        {rent && <div className="flex justify-between gap-2"><span className="text-muted">Sewa</span><span className="text-right">{rent}</span></div>}
+        <div className="flex justify-between gap-2"><span className="text-muted">{mine ? 'Kamu punya' : 'Sudah punya'}</span><span>{owned} dari {set.length} {tile.type === 'property' ? 'di grup ini' : tile.type === 'station' ? 'transportasi' : 'utilitas'}{owned + 1 === set.length && tile.type === 'property' ? ' — beli = grup penuh ★' : ''}</span></div>
+        {mine && <div className="flex justify-between gap-2"><span className="text-muted">Uang setelah beli</span><b className={left < 0 ? 'text-error' : 'text-success'}>{left < 0 ? 'tidak cukup' : fmtMoney(cur, left)}</b></div>}
       </div>
     </div>
   );

@@ -87,7 +87,8 @@ export function Board2D({ board, groups, s, fmt, onTile }: { board: Tile[]; grou
                 ) : (
                   <span className={cx('flex flex-col items-center', t.type === 'property' && (side === 0 ? 'mt-[24%]' : side === 2 ? 'mb-[24%]' : side === 1 ? 'me-[24%]' : 'ms-[24%]'))}>
                     {icon && <span style={{ fontSize: 'max(10px, 2.2cqmin)' }}>{icon}</span>}
-                    <span className="line-clamp-2 font-semibold uppercase">{t.name}</span>
+                    {/* anywhere: di HP nama panjang dipatah, bukan terpotong di kedua sisi */}
+                    <span className="line-clamp-2 max-w-full font-semibold uppercase [overflow-wrap:anywhere]">{t.name}</span>
                     {price ? <span className={cx('font-bold', t.type === 'tax' ? 'text-red-700' : 'text-emerald-800')}>{fmt(price)}</span> : null}
                   </span>
                 )}
