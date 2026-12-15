@@ -35,8 +35,8 @@ describe('engine permainan (bot vs bot)', () => {
     }
   });
 
-  it('XOX: bot sempurna vs bot sempurna selalu seri', () => {
-    for (let k = 0; k < 5; k++) expect(play('tictactoe', 2).winner).toBeNull();
+  it('XOX: bot Sulit ke atas vs sesamanya selalu seri', () => {
+    for (const level of [3, 4, 5]) for (let k = 0; k < 3; k++) expect(play('tictactoe', 2, { level }).winner).toBeNull();
   });
 
   it('Juragan: 40 permainan 2–6 pemain selesai, uang tidak negatif, properti konsisten', () => {

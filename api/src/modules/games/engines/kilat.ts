@@ -18,7 +18,7 @@
 //  - Kartu habis → babak selesai, pemenang babak mendapat poin kartu lawan: angka = nilainya, S/R/D = 20, W/F = 50
 //    (kartu D/F terakhir tetap membuat pemain berikutnya mengambil kartu). Pertama mencapai target (bawaan 500) juara.
 // ================================================================
-import { fail, int, shuffle, type Engine, type Seat } from './types';
+import { any, blunder, fail, int, levelOf, shuffle, type Engine, type Seat } from './types';
 
 export type KColor = 'r' | 'y' | 'g' | 'b';
 const COLORS: KColor[] = ['r', 'y', 'g', 'b'];
@@ -56,6 +56,8 @@ export interface KState {
   until: number;
   hand: number;
   target: number;
+  /** tingkat bot 1–5 */
+  level?: number;
   result: { winner: number; points: number; hands: string[][] } | null;
   lastPlay: { seat: number; card: string; seq: number } | null;
   winner: number | null;
@@ -285,12 +287,14 @@ function bestColor(hand: string[]): KColor {
 }
 function botPlay(s: KState, seat: number): { type: string; [k: string]: unknown } {
   const p = s.players[seat];
-  const call = p.hand.length === 2 && Math.random() < 0.85; // kadang lupa berseru
+  // kadang lupa berseru — makin rendah tingkatnya makin sering lupa
+  const call = p.hand.length === 2 && Math.random() < [0.6, 0.8, 0.9, 0.97, 1][(s.level ?? 2) - 1];
   const choose = (c: string) => ({ type: 'play', card: c, color: isWild(c) ? bestColor(p.hand.filter((x) => x !== c)) : undefined, call });
   if (s.drawn) return playable(s, s.drawn) && (s.drawn !== 'xF' || !p.hand.some((c) => c !== s.drawn && c[0] === s.color)) ? choose(s.drawn) : { type: 'pass' };
   const nextCount = s.players[step(s, seat)].hand.length;
   const cands = p.hand.filter((c) => playable(s, c) && (c !== 'xF' || !p.hand.some((x) => x[0] === s.color)));
   if (!cands.length) return { type: 'draw' };
+  if (blunder(s.level)) return choose(any(cands));
   const rank = (c: string) => {
     const v = valueOf(c);
     if (c === 'xF') return nextCount <= 2 ? 0 : 9;
@@ -310,7 +314,7 @@ export const kilat: Engine<KState> = {
   menuName: 'Kartu Kilat',
   minPlayers: 2,
   maxPlayers: 6,
-  settings: (x) => ({ target: int(x?.target, 50, 1000, 500) }),
+  settings: (x) => ({ target: int(x?.target, 50, 1000, 500), level: levelOf(x) }),
   init(seats: Seat[], cfg) {
     const s: KState = {
       players: seats.map((x) => ({ name: x.name, color: x.color, hand: [], score: 0, called: false, drawCard: null })),
@@ -328,6 +332,7 @@ export const kilat: Engine<KState> = {
       until: 0,
       hand: 0,
       target: cfg.target as number,
+      level: cfg.level as number,
       result: null,
       lastPlay: null,
       winner: null,
@@ -440,7 +445,12 @@ export const kilat: Engine<KState> = {
       // beri kesempatan menangkap / berseru sebelum bot pemain berikutnya bergerak
       if (s.pendingCall !== null && s.pendingCall !== i && now - s.callSince < CATCH_MS + 500) return null;
       if (s.phase === 'color') return { seat: i, action: { type: 'color', color: bestColor(s.players[i].hand) } };
-      if (s.phase === 'challenge') return { seat: i, action: { type: Math.random() < 0.3 ? 'challenge' : 'accept' } };
+      // tingkat tinggi menantang bila penantang terlihat masih punya warna lama (banyak kartu = lebih mungkin curang)
+      if (s.phase === 'challenge') {
+        const lv = s.level ?? 2;
+        const doubt = lv >= 4 ? Math.min(0.7, s.players[s.challenge!.from].hand.length * 0.06) : 0.3;
+        return { seat: i, action: { type: Math.random() < doubt ? 'challenge' : 'accept' } };
+      }
       return { seat: i, action: botPlay(s, i) };
     }
     if (now < s.until) return null;

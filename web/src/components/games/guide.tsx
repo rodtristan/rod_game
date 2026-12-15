@@ -167,6 +167,168 @@ export const GUIDES: Record<string, Guide> = {
       '⏰ Tamu buru-buru: ♥ cepat habis tapi tip besar · 🍵 Tamu santai: sabar tapi makan lama.',
     ],
   },
+  xoxduel: {
+    title: 'XOX Duel',
+    goal: 'Buat garis tandamu sendiri (mendatar, tegak, atau miring) lebih dulu. Menangkan ronde terbanyak (terbaik dari 3 atau 5).',
+    steps: [
+      ['Pilih lawan & papan', 'Lawan komputer (Mudah – Ekstrem) atau 2 pemain bergantian di satu layar. Papan 3×3 klasik, 5×5 (perlu 4 sejajar), atau Tiga tanda.'],
+      ['Isi kotak', 'Klik / ketuk kotak kosong. X dan O bergantian; yang jalan pertama bergantian tiap ronde.'],
+      ['Mode Tiga tanda', 'Tiap pemain hanya punya 3 tanda. Saat menaruh tanda ke-4, tanda tertuamu (yang ditandai pudar) hilang — tidak pernah seri.'],
+      ['Ronde selesai', 'Garis kemenangan ditandai ★. Papan penuh tanpa garis = seri.'],
+    ],
+    tips: ['Komputer Sulit ke atas di 3×3 tidak pernah kalah — target realistisnya seri.', 'Diam 5 menit → bot melanjutkan permainanmu.'],
+  },
+  memori: {
+    title: 'Kartu Memori',
+    goal: 'Temukan semua pasangan kartu bergambar sama dengan langkah dan waktu sesedikit mungkin.',
+    steps: [
+      ['Buka dua kartu', 'Klik dua kartu tertutup. Sama → tetap terbuka. Beda → tertutup lagi setelah sebentar; ingat letaknya!'],
+      ['Mode', 'Sendiri (kejar rekor langkah & waktu), 2 pemain, atau lawan komputer. Menemukan pasangan = boleh membuka lagi.'],
+      ['Bintang', 'Selesai dengan langkah sedikit → bintang lebih banyak. Rekor disimpan per ukuran papan.'],
+    ],
+    tips: ['Buka kartu baru dulu, baru tebak pasangannya dari ingatan.', 'Komputer Mudah sering lupa, Ekstrem ingat semua kartu yang pernah terbuka.'],
+  },
+  roda: {
+    title: 'Roda Undian',
+    goal: 'Undian acak yang adil: tulis daftar nama/hadiah, putar roda, pemenang ditunjuk jarum di atas.',
+    steps: [
+      ['Isi daftar', 'Satu entri per baris (2–100). Format lengkap: Nama, bobot, #warna, stok — bobot lebih besar = peluang lebih besar. Bisa impor file .txt / .csv.'],
+      ['Putar', 'Tekan Putar. Hasil ditentukan acak aman (crypto) lalu roda berhenti tepat di irisan pemenang.'],
+      ['Setelah menang', 'Pilih: biarkan pemenang, hapus dari daftar, atau kurangi stoknya.'],
+      ['Riwayat', 'Semua hasil tersimpan; unduh sebagai CSV. Lihat peluang tiap entri di daftar peluang.'],
+    ],
+    tips: ['Daftar bisa disimpan dengan nama dan dibuka lagi kapan saja.'],
+  },
+  ular: {
+    title: 'Ular Rakus',
+    goal: 'Makan sebanyak mungkin makanan tanpa menabrak dinding atau tubuh sendiri.',
+    steps: [
+      ['Arahkan', 'Panah atau W A S D, geser (swipe) di layar, atau tombol arah di HP. Tidak bisa berbalik 180°.'],
+      ['Makan', 'Makanan = +10 dan ular memanjang serta makin cepat. Tiap 5 makanan muncul bonus (+50) selama 5 detik.'],
+      ['Dinding', 'Pilih Dinding mematikan atau Tembus dinding (keluar di sisi seberang).'],
+    ],
+    tips: ['Spasi = jeda.', 'Gerak di sepanjang tepi agar tengah tetap lega saat ular panjang.'],
+  },
+  jalak: {
+    title: 'Kepak Jalak',
+    goal: 'Terbangkan burung melewati celah pipa sebanyak mungkin.',
+    steps: [
+      ['Kepak', 'Ketuk layar, klik, Spasi, Panah atas, atau Enter → burung melompat naik. Lepas → jatuh karena gravitasi.'],
+      ['Lewati pipa', 'Tiap pipa yang dilewati = 1 poin. Celah makin sempit setiap 5 poin.'],
+      ['Jatuh', 'Menyentuh pipa atau tanah = selesai. Medali: perunggu 10, perak 20, emas 30, platina 40.'],
+    ],
+    tips: ['Kepak kecil-kecil berirama, jangan menekan beruntun.'],
+  },
+  komodo: {
+    title: 'Komodo Lari',
+    goal: 'Berlari sejauh mungkin, hindari kaktus dan burung. Kecepatan terus naik.',
+    steps: [
+      ['Lompat', 'Spasi / Panah atas / ketuk tombol Lompat. Ditekan sesaat sebelum mendarat tetap dihitung.'],
+      ['Tunduk', 'Tahan Panah bawah / tombol Tunduk untuk lewat di bawah burung. Saat di udara = jatuh lebih cepat.'],
+      ['Skor', 'Jarak tempuh. Siang dan malam berganti tiap 700 poin.'],
+    ],
+    tips: ['Burung terbang rendah harus dilompati, burung tinggi cukup ditunduki.'],
+  },
+  kuis: {
+    title: 'Kuis Pintar',
+    goal: 'Jawab soal pilihan ganda secepat dan setepat mungkin.',
+    steps: [
+      ['Pilih soal', 'Kategori, tingkat (Mudah / Sedang / Sulit / Campur), dan mode 10 soal atau Bertahan hidup (salah sekali selesai).'],
+      ['Jawab', 'Klik salah satu dari 4 jawaban. Waktu 15 detik per soal.'],
+      ['Skor', 'Benar = 500 + bonus sisa waktu (maks 1000). Benar 3× beruntun atau lebih = +100 per soal.'],
+      ['Bantuan', 'Masing-masing sekali: 50:50 (hapus dua jawaban salah), +10 detik, Lewati.'],
+    ],
+    tips: ['Setiap soal menampilkan penjelasan setelah dijawab.', 'Di akhir ada ulasan semua soal.'],
+  },
+  ketik: {
+    title: 'Uji Ketik',
+    goal: 'Ketik kata yang tampil secepat dan seakurat mungkin. Hasil: kata per menit (WPM) dan akurasi.',
+    steps: [
+      ['Mulai mengetik', 'Waktu berjalan saat huruf pertama diketik. Huruf benar putih, salah merah, kelebihan huruf merah tua.'],
+      ['Spasi', 'Pindah ke kata berikutnya. Backspace bisa kembali ke kata sebelumnya hanya jika kata itu salah.'],
+      ['Mode', 'Waktu (15/30/60/120 detik) atau Jumlah kata. Bahasa Indonesia / Inggris, opsional tanda baca & angka.'],
+      ['Hasil', 'WPM = karakter benar ÷ 5 per menit. Grafik kecepatan per detik dan rekor per mode.'],
+    ],
+    tips: ['Tab lalu Enter = ulangi. Esc = berhenti.', 'Kejar akurasi dulu, kecepatan menyusul.'],
+  },
+  bata: {
+    title: 'Pecah Bata',
+    goal: 'Pantulkan bola dengan papan untuk memecahkan semua bata.',
+    steps: [
+      ['Gerakkan papan', 'Mouse, geser jari, atau Panah kiri/kanan. Spasi / ketuk = luncurkan bola.'],
+      ['Arah pantul', 'Bola mengenai ujung papan → memantul lebih miring; tengah papan → lurus ke atas.'],
+      ['Bata', 'Bata biasa pecah sekali kena, bata kuat (berbingkai putih) perlu dua kali dan retak dulu, bata baja abu-abu tidak bisa pecah.'],
+      ['Bonus jatuh', 'Tangkap: ↔ papan lebar, ×3 tiga bola, 🐢 bola lambat, ♥ nyawa tambahan (maks 5).'],
+    ],
+    tips: ['3 nyawa. Bola makin cepat tiap 10 bata pecah.'],
+  },
+  tebak: {
+    title: 'Tebak Kata',
+    goal: 'Tebak kata 5 huruf dalam 6 kali. Satu kata harian yang sama untuk semua orang (berganti 00.00 WIB).',
+    steps: [
+      ['Ketik tebakan', 'Kata 5 huruf yang ada di kamus, lalu Enter.'],
+      ['Baca warna', '🟩 huruf benar & posisi benar · 🟨 huruf ada tapi posisi salah · ⬜ huruf tidak ada. Huruf kembar dihitung sesuai jumlahnya di jawaban.'],
+      ['Mode sulit', 'Petunjuk hijau & kuning wajib dipakai di tebakan berikutnya. Hanya bisa diaktifkan sebelum tebakan pertama.'],
+      ['Mode lain', 'Latihan (kata acak tanpa batas) dan Arsip (main kata hari sebelumnya).'],
+    ],
+    tips: ['Mode buta warna mengganti hijau/kuning dengan oranye/biru.', 'Bagikan hasil tanpa membocorkan jawaban.'],
+  },
+  tebaken: {
+    title: 'Tebak Kata (English)',
+    goal: 'Guess the English word (4–7 letters) in 6 tries. One daily word for everyone, resets at local midnight.',
+    steps: [
+      ['Ketik tebakan', 'Type a valid English word of the chosen length, then Enter.'],
+      ['Baca warna', '🟩 right letter, right spot · 🟨 in the word, wrong spot · ⬜ not in the word. Repeated letters count as many times as they appear.'],
+      ['Hard mode', 'Revealed hints must be used in later guesses. Only before the first guess.'],
+      ['Panjang kata', 'Choose 4, 5, 6 or 7 letters — each length has its own daily word and stats.'],
+    ],
+    tips: ['Colorblind mode swaps green/yellow for orange/blue.'],
+  },
+  sudoku: {
+    title: 'Sudoku',
+    goal: 'Isi kotak 9×9 sehingga setiap baris, kolom, dan blok 3×3 memuat angka 1–9 tepat sekali.',
+    steps: [
+      ['Pilih sel', 'Klik sel atau gunakan panah. Ketik 1–9 atau pakai tombol angka. Backspace = hapus.'],
+      ['Catatan', 'Aktifkan Catatan (N) untuk menulis kandidat kecil di sel. Catatan di baris/kolom/blok terhapus otomatis saat angka diisi.'],
+      ['Bantuan', 'Petunjuk (3×) mengisi satu sel. Undo / Redo kapan saja. Pemeriksa bisa menandai angka kembar atau jawaban salah.'],
+      ['Tingkat', 'Mudah sampai Ahli — setiap puzzle dijamin hanya punya satu jawaban.'],
+    ],
+    tips: ['Permainan tersimpan otomatis — boleh ditutup dan dilanjutkan.', 'Cari sel yang hanya punya satu kandidat.'],
+  },
+  permata: {
+    title: 'Tukar Permata',
+    goal: 'Capai skor target dalam 20 langkah dengan menukar permata bersebelahan menjadi 3 atau lebih sejajar.',
+    steps: [
+      ['Tukar', 'Klik permata lalu tetangganya (atau geser). Tanpa deret baru → kembali, langkah tidak berkurang.'],
+      ['Skor', '3 sejajar 30, 4 sejajar 60, 5 sejajar 100 — dikali tahap beruntun (cascade).'],
+      ['Benda khusus', '4 sejajar → Roket (hapus satu baris/kolom). Bentuk L/T → Bom (hapus 3×3). 5 sejajar → Pelangi (tukar dengan permata mana pun = hapus semua jenis itu).'],
+      ['Buntu', 'Tidak ada langkah tersisa → papan diacak ulang otomatis.'],
+    ],
+    tips: ['Diam 5 detik → petunjuk berkedip.', 'Main dari bawah papan agar cascade lebih sering.'],
+  },
+  gelembung: {
+    title: 'Tembak Gelembung',
+    goal: 'Bersihkan semua gelembung sebelum ada yang melewati garis bawah.',
+    steps: [
+      ['Bidik & tembak', 'Gerakkan mouse/jari untuk membidik (garis bidik menunjukkan pantulan dinding), lepas untuk menembak.'],
+      ['Pecahkan', 'Gelembung menempel lalu 3 atau lebih warna sama yang tersambung pecah (+10). Gelembung yang tidak lagi tergantung ikut jatuh (+20).'],
+      ['Meleset', 'Setiap 5 tembakan tanpa memecah, satu baris baru turun dari atas.'],
+      ['Antrian', 'Lihat gelembung berikutnya; tombol Tukar menukar gelembung sekarang dan berikutnya.'],
+    ],
+    tips: ['Tiap warna punya simbol (● ■ ▲ ◆ ★) agar mudah dibedakan.', 'Jatuhkan kelompok besar dengan memecah penyangganya.'],
+  },
+  biliar: {
+    title: 'Biliar 8',
+    goal: 'Masukkan semua bola kelompokmu (solid 1–7 atau belang 9–15), lalu masukkan bola 8 ke lubang yang kamu pilih.',
+    steps: [
+      ['Break', 'Bola putih diletakkan di belakang garis kepala. Break sah = ada bola masuk atau minimal 4 bola menyentuh bantalan; jika tidak, lawan memilih lanjut atau susun ulang.'],
+      ['Membidik', 'Gerakkan mouse/jari untuk membidik, atur Tenaga lalu tekan Pukul (atau tarik mundur lalu lepas). Garis bantu menunjukkan arah bola sasaran.'],
+      ['Meja terbuka', 'Kelompok ditentukan oleh bola pertama yang masuk secara sah setelah break.'],
+      ['Pelanggaran', 'Putih masuk, tidak kena bola, kena bola lawan/8 lebih dulu, tak ada bola menyentuh bantalan, atau waktu bidik 30 dtk habis → lawan bebas meletakkan bola putih.'],
+      ['Bola 8', 'Setelah kelompokmu habis, pilih lubang (klik lubangnya) lalu masukkan bola 8 ke sana. Bola 8 masuk lebih awal, ke lubang lain, atau bersama pelanggaran = kalah.'],
+    ],
+    tips: ['Bola 8 masuk saat break dikembalikan ke titik kaki.', 'Komputer Mudah sering meleset, Ekstrem hampir selalu tepat.'],
+  },
 };
 
 export function GuideButton({ code, auto = false }: { code: string; auto?: boolean }) {

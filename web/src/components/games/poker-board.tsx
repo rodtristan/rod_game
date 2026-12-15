@@ -182,7 +182,7 @@ export default function PokerBoard({ view, act }: BoardProps<PView>) {
                   </div>
                   <div className={cx('relative flex min-w-20 items-center gap-1 rounded-xl px-1.5 py-1 shadow-lg ring-2 transition sm:min-w-28 sm:gap-2 sm:px-2', p.out ? 'bg-zinc-800/80 opacity-50 ring-transparent' : 'bg-zinc-900/85', turn ? 'ring-yellow-400' : won ? 'ring-emerald-400' : 'ring-white/10')}>
                     <span className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-black text-white sm:size-8 sm:text-sm" style={{ background: p.color }}>
-                      {seats[i]?.isBot ? <Icon name="bot" className="size-4" /> : p.name.slice(0, 1).toUpperCase()}
+                      {seats[i]?.isBot || seats[i]?.auto ? <Icon name="bot" className="size-4" /> : p.name.slice(0, 1).toUpperCase()}
                     </span>
                     <div className="min-w-0 text-white">
                       <div className="max-w-14 truncate text-[11px] font-semibold sm:max-w-24 sm:text-xs">

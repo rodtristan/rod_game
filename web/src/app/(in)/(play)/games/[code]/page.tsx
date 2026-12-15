@@ -16,6 +16,21 @@ const loading = () => (
 const SOLO: Record<string, React.ComponentType> = {
   mahjong: dynamic(() => import('@/components/games/mahjong'), { ssr: false, loading }),
   diner: dynamic(() => import('@/components/games/diner'), { ssr: false, loading }),
+  xoxduel: dynamic(() => import('@/components/mini/xoxduel'), { ssr: false, loading }),
+  memori: dynamic(() => import('@/components/mini/memori'), { ssr: false, loading }),
+  roda: dynamic(() => import('@/components/mini/roda'), { ssr: false, loading }),
+  ular: dynamic(() => import('@/components/mini/ular'), { ssr: false, loading }),
+  jalak: dynamic(() => import('@/components/mini/jalak'), { ssr: false, loading }),
+  komodo: dynamic(() => import('@/components/mini/komodo'), { ssr: false, loading }),
+  kuis: dynamic(() => import('@/components/mini/kuis'), { ssr: false, loading }),
+  ketik: dynamic(() => import('@/components/mini/ketik'), { ssr: false, loading }),
+  bata: dynamic(() => import('@/components/mini/bata'), { ssr: false, loading }),
+  tebak: dynamic(() => import('@/components/mini/tebak').then((m) => m.TebakID), { ssr: false, loading }),
+  tebaken: dynamic(() => import('@/components/mini/tebak').then((m) => m.TebakEN), { ssr: false, loading }),
+  sudoku: dynamic(() => import('@/components/mini/sudoku'), { ssr: false, loading }),
+  permata: dynamic(() => import('@/components/mini/permata'), { ssr: false, loading }),
+  gelembung: dynamic(() => import('@/components/mini/gelembung'), { ssr: false, loading }),
+  biliar: dynamic(() => import('@/components/mini/biliar'), { ssr: false, loading }),
 };
 
 export default function GamePage() {

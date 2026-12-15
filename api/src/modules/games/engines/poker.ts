@@ -6,7 +6,7 @@
 // Pemain manusia diam > TURN_MS → otomatis check / fold (dijalankan lewat bot() oleh server) agar meja tidak macet.
 // view(s, seat): kartu tangan lawan & urutan dek disembunyikan; kartu dibuka hanya saat showdown.
 // ================================================================
-import { fail, int, shuffle, type Engine, type Seat } from './types';
+import { any, blunder, fail, int, levelOf, shuffle, type Engine, type Seat } from './types';
 
 const RANKS = '23456789TJQKA';
 const TURN_MS = 30_000;
@@ -40,6 +40,8 @@ export interface PState {
   minRaise: number;
   hand: number;
   maxHands: number;
+  /** tingkat bot 1–5 */
+  level?: number;
   turnUntil: number;
   resultUntil: number;
   results: { seat: number; won: number; hand: string | null; best: string[] }[] | null;
@@ -259,7 +261,10 @@ function strength(s: PState, i: number) {
 function botMove(s: PState, i: number): Record<string, unknown> & { type: string } {
   const p = s.players[i];
   const toCall = s.currentBet - p.bet;
-  const st = strength(s, i) + (Math.random() - 0.5) * 0.12;
+  const lv = s.level ?? 2;
+  // tingkat rendah: kadang asal (ikut / lipat / cek); tingkat tinggi: penilaian kekuatan tangan lebih tajam
+  if (blunder(lv)) return toCall === 0 ? { type: 'check' } : any([{ type: 'call' }, { type: 'fold' }]);
+  const st = strength(s, i) + (Math.random() - 0.5) * [0.4, 0.25, 0.12, 0.07, 0.04][lv - 1];
   const potNow = pot(s);
   const odds = toCall / (potNow + toCall || 1);
   if (st > 0.8 || (st > 0.6 && Math.random() < 0.25)) {
@@ -282,7 +287,7 @@ export const poker: Engine<PState> = {
   maxPlayers: 6,
   settings: (x) => {
     const bb = int(x?.bigBlind, 2, 1000, 20);
-    return { startChips: int(x?.startChips, bb * 10, 1_000_000, 1000), bigBlind: bb, maxHands: int(x?.maxHands, 1, 500, 30) };
+    return { startChips: int(x?.startChips, bb * 10, 1_000_000, 1000), bigBlind: bb, maxHands: int(x?.maxHands, 1, 500, 30), level: levelOf(x) };
   },
   init(seats, cfg) {
     const s: PState = {
@@ -299,6 +304,7 @@ export const poker: Engine<PState> = {
       minRaise: 0,
       hand: 0,
       maxHands: cfg.maxHands as number,
+      level: cfg.level as number,
       turnUntil: 0,
       resultUntil: 0,
       results: null,

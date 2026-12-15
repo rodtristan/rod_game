@@ -194,6 +194,156 @@ const LOGOS: Record<string, (c?: string) => ReactNode> = {
       <line x1="76" y1="64" x2="64" y2="76" stroke="#fde047" strokeWidth="5" strokeLinecap="round" />
     </Frame>
   ),
+  xoxduel: (c) => (
+    <Frame id="xoxduel" from="#f43f5e" to="#9f1239" className={c}>
+      <g stroke="#fff" strokeWidth="9" strokeLinecap="round">
+        <line x1="20" y1="24" x2="44" y2="48" />
+        <line x1="44" y1="24" x2="20" y2="48" />
+      </g>
+      <circle cx="64" cy="62" r="14" stroke="#fde68a" strokeWidth="9" fill="none" />
+      <text x="48" y="86" textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff" fontFamily="system-ui">VS</text>
+    </Frame>
+  ),
+  memori: (c) => (
+    <Frame id="memori" from="#06b6d4" to="#1d4ed8" className={c}>
+      <rect x="16" y="22" width="28" height="38" rx="5" fill="#fff" transform="rotate(-10 30 41)" />
+      <rect x="50" y="28" width="28" height="38" rx="5" fill="#1e3a8a" stroke="#fff" strokeWidth="3" transform="rotate(8 64 47)" />
+      <text x="30" y="49" textAnchor="middle" fontSize="20" fontFamily="system-ui">🐼</text>
+      <text x="65" y="54" textAnchor="middle" fontSize="18" fontWeight="800" fill="#fff" fontFamily="system-ui">?</text>
+    </Frame>
+  ),
+  roda: (c) => (
+    <Frame id="roda" from="#fbbf24" to="#ea580c" className={c}>
+      <circle cx="48" cy="52" r="30" fill="#fff" />
+      <path d="M48 52 L48 22 A30 30 0 0 1 74 37 Z" fill="#ef4444" />
+      <path d="M48 52 L74 37 A30 30 0 0 1 74 67 Z" fill="#3b82f6" />
+      <path d="M48 52 L74 67 A30 30 0 0 1 48 82 Z" fill="#22c55e" />
+      <path d="M48 52 L48 82 A30 30 0 0 1 22 67 Z" fill="#a855f7" />
+      <path d="M48 52 L22 67 A30 30 0 0 1 22 37 Z" fill="#eab308" />
+      <circle cx="48" cy="52" r="5" fill="#0f172a" />
+      <path d="M42 12 L54 12 L48 24 Z" fill="#0f172a" />
+    </Frame>
+  ),
+  ular: (c) => (
+    <Frame id="ular" from="#1e293b" to="#0f172a" className={c}>
+      <path d="M18 70 H44 V46 H70 V26" stroke="#4ade80" strokeWidth="11" strokeLinejoin="round" strokeLinecap="round" fill="none" />
+      <circle cx="70" cy="24" r="3" fill="#0f172a" />
+      <circle cx="74" cy="70" r="6" fill="#f87171" />
+    </Frame>
+  ),
+  jalak: (c) => (
+    <Frame id="jalak" from="#38bdf8" to="#0369a1" className={c}>
+      <rect x="64" y="0" width="18" height="30" fill="#22c55e" />
+      <rect x="64" y="64" width="18" height="32" fill="#22c55e" />
+      <ellipse cx="38" cy="48" rx="16" ry="12" fill="#facc15" />
+      <path d="M30 50 Q22 40 30 42 Z" fill="#f59e0b" />
+      <circle cx="44" cy="44" r="3" fill="#0f172a" />
+      <path d="M53 48 L62 51 L53 54 Z" fill="#f97316" />
+    </Frame>
+  ),
+  komodo: (c) => (
+    <Frame id="komodo" from="#fef3c7" to="#d6d3d1" className={c}>
+      <line x1="8" y1="74" x2="88" y2="74" stroke="#57534e" strokeWidth="3" />
+      <path d="M18 66 Q30 50 48 54 L62 50 Q68 50 68 56 L56 60 L44 66 Z" fill="#4d7c0f" />
+      <circle cx="62" cy="53" r="1.8" fill="#fff" />
+      <rect x="26" y="64" width="5" height="10" fill="#4d7c0f" />
+      <rect x="42" y="64" width="5" height="10" fill="#4d7c0f" />
+      <rect x="74" y="50" width="6" height="24" rx="3" fill="#15803d" />
+      <rect x="69" y="56" width="5" height="10" rx="2.5" fill="#15803d" />
+    </Frame>
+  ),
+  kuis: (c) => (
+    <Frame id="kuis" from="#8b5cf6" to="#4c1d95" className={c}>
+      <circle cx="48" cy="44" r="26" fill="#fff" />
+      <text x="48" y="56" textAnchor="middle" fontSize="34" fontWeight="900" fill="#6d28d9" fontFamily="system-ui">?</text>
+      <rect x="22" y="74" width="22" height="8" rx="4" fill="#4ade80" />
+      <rect x="52" y="74" width="22" height="8" rx="4" fill="#fda4af" />
+    </Frame>
+  ),
+  ketik: (c) => (
+    <Frame id="ketik" from="#64748b" to="#1e293b" className={c}>
+      <rect x="12" y="40" width="72" height="38" rx="6" fill="#e2e8f0" />
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <rect key={i} x={17 + i * 11} y="45" width="8" height="8" rx="2" fill="#475569" />
+      ))}
+      {[0, 1, 2, 3, 4].map((i) => (
+        <rect key={i} x={22 + i * 11} y="57" width="8" height="8" rx="2" fill="#475569" />
+      ))}
+      <rect x="30" y="69" width="36" height="5" rx="2" fill="#475569" />
+      <text x="48" y="30" textAnchor="middle" fontSize="16" fontWeight="800" fill="#fde047" fontFamily="ui-monospace,monospace">WPM</text>
+    </Frame>
+  ),
+  bata: (c) => (
+    <Frame id="bata" from="#312e81" to="#0f172a" className={c}>
+      {[0, 1, 2].map((r) =>
+        [0, 1, 2, 3].map((k) => <rect key={`${r}${k}`} x={12 + k * 18.5} y={14 + r * 10} width="16" height="8" rx="1.5" fill={['#f87171', '#fbbf24', '#4ade80'][r]} />),
+      )}
+      <circle cx="54" cy="60" r="5" fill="#fff" />
+      <rect x="30" y="76" width="36" height="7" rx="3.5" fill="#38bdf8" />
+    </Frame>
+  ),
+  tebak: (c) => (
+    <Frame id="tebak" from="#16a34a" to="#14532d" className={c}>
+      {['K', 'A', 'T', 'A'].map((ch, i) => (
+        <g key={i}>
+          <rect x={10 + i * 19.5} y="36" width="17" height="24" rx="3" fill={['#22c55e', '#eab308', '#22c55e', '#94a3b8'][i]} />
+          <text x={18.5 + i * 19.5} y="54" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff" fontFamily="system-ui">{ch}</text>
+        </g>
+      ))}
+    </Frame>
+  ),
+  tebaken: (c) => (
+    <Frame id="tebaken" from="#2563eb" to="#1e3a8a" className={c}>
+      {['W', 'O', 'R', 'D'].map((ch, i) => (
+        <g key={i}>
+          <rect x={10 + i * 19.5} y="36" width="17" height="24" rx="3" fill={['#22c55e', '#94a3b8', '#eab308', '#22c55e'][i]} />
+          <text x={18.5 + i * 19.5} y="54" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff" fontFamily="system-ui">{ch}</text>
+        </g>
+      ))}
+    </Frame>
+  ),
+  sudoku: (c) => (
+    <Frame id="sudoku" from="#f8fafc" to="#cbd5e1" className={c}>
+      <rect x="16" y="16" width="64" height="64" fill="#fff" stroke="#0f172a" strokeWidth="3" />
+      <g stroke="#0f172a" strokeWidth="2">
+        <line x1="37.3" y1="16" x2="37.3" y2="80" />
+        <line x1="58.6" y1="16" x2="58.6" y2="80" />
+        <line x1="16" y1="37.3" x2="80" y2="37.3" />
+        <line x1="16" y1="58.6" x2="80" y2="58.6" />
+      </g>
+      <g fontSize="15" fontWeight="800" textAnchor="middle" fontFamily="system-ui">
+        <text x="26.6" y="32" fill="#0f172a">5</text>
+        <text x="48" y="53" fill="#2563eb">3</text>
+        <text x="69.3" y="74" fill="#0f172a">9</text>
+      </g>
+    </Frame>
+  ),
+  permata: (c) => (
+    <Frame id="permata" from="#ec4899" to="#7e22ce" className={c}>
+      <path d="M30 22 H66 L80 40 L48 78 L16 40 Z" fill="#67e8f9" />
+      <path d="M16 40 H80 L48 78 Z" fill="#22d3ee" />
+      <path d="M30 22 L40 40 L48 22 L56 40 L66 22" stroke="#fff" strokeWidth="2" fill="none" opacity=".7" />
+      <path d="M40 40 L48 78 L56 40" stroke="#0e7490" strokeWidth="2" fill="none" opacity=".5" />
+    </Frame>
+  ),
+  gelembung: (c) => (
+    <Frame id="gelembung" from="#0ea5e9" to="#312e81" className={c}>
+      {[[24, 22, '#ef4444'], [42, 22, '#3b82f6'], [60, 22, '#22c55e'], [33, 38, '#eab308'], [51, 38, '#ef4444'], [69, 38, '#a855f7']].map(([x, y, f]) => (
+        <circle key={`${x}${y}`} cx={x as number} cy={y as number} r="8.5" fill={f as string} />
+      ))}
+      <line x1="48" y1="82" x2="40" y2="58" stroke="#fff" strokeWidth="2" strokeDasharray="3 3" />
+      <circle cx="48" cy="80" r="8.5" fill="#22c55e" stroke="#fff" strokeWidth="2" />
+    </Frame>
+  ),
+  biliar: (c) => (
+    <Frame id="biliar" from="#15803d" to="#14532d" className={c}>
+      <circle cx="52" cy="48" r="24" fill="#0f172a" />
+      <circle cx="52" cy="48" r="11" fill="#fff" />
+      <text x="52" y="54" textAnchor="middle" fontSize="15" fontWeight="900" fill="#0f172a" fontFamily="system-ui">8</text>
+      <circle cx="22" cy="72" r="8" fill="#f8fafc" />
+      <line x1="6" y1="90" x2="16" y2="78" stroke="#d6b07a" strokeWidth="4" strokeLinecap="round" />
+    </Frame>
+  ),
 };
 
 export function GameLogo({ code, className = 'size-16' }: { code: string; className?: string }) {

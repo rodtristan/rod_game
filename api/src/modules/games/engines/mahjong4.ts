@@ -16,7 +16,7 @@
 //       · f1–f4 bunga (梅蘭菊竹) · f5–f8 musim (春夏秋冬); bunga/musim ke-n milik angin ke-n.
 // Pemain manusia yang diam melewati batas waktu → dijalankan otomatis (lewat / lempar / buang) lewat bot().
 // ================================================================
-import { fail, int, roll, shuffle, type Action, type Engine, type Seat } from './types';
+import { any, blunder, fail, int, levelOf, roll, shuffle, type Action, type Engine, type Seat } from './types';
 
 export const WIND_NAMES = ['Timur', 'Selatan', 'Barat', 'Utara'];
 const ROLL_MS = 20_000;
@@ -49,6 +49,8 @@ export interface MState {
   order: number[]; // kursi urut sesuai angin awal Timur → Selatan → Barat → Utara (searah jarum jam)
   hand: number;
   hands: number;
+  /** tingkat bot 1–5 */
+  level?: number;
   dealer: number;
   /** indeks bandar di `order`; angin kursi = jarak dari bandar */
   dealerIdx: number;
@@ -455,6 +457,7 @@ function botAction(s: MState, seat: number): Action | null {
     if (!c || c.choice) return null;
     const t = s.last!.tile;
     if (c.opts.includes('win')) return { type: 'win' };
+    if (blunder(s.level)) return { type: 'pass' };
     if (c.opts.includes('kong') && lonely(p, t)) return { type: 'kong' };
     if (c.opts.includes('pong') && lonely(p, t)) return { type: 'pong' };
     return { type: 'pass' };
@@ -463,7 +466,7 @@ function botAction(s: MState, seat: number): Action | null {
     if (isWin(p.hand, p.melds)) return { type: 'win' };
     const four = [...new Set(p.hand)].find((t) => count(p.hand, t) === 4);
     if (four && liveLeft(s) > 0) return { type: 'kong', tile: four };
-    return { type: 'discard', tile: worstTile(p) };
+    return { type: 'discard', tile: blunder(s.level) ? any(p.hand) : worstTile(p) };
   }
   return null;
 }
@@ -476,7 +479,7 @@ export const mahjong4: Engine<MState> = {
   menuName: 'Mahjong 13 Ubin',
   minPlayers: 4,
   maxPlayers: 4,
-  settings: (x) => ({ hands: int(x?.hands, 1, 16, 4) }),
+  settings: (x) => ({ hands: int(x?.hands, 1, 16, 4), level: levelOf(x) }),
   init(seats, cfg) {
     const s: MState = {
       phase: 'seat',
@@ -484,6 +487,7 @@ export const mahjong4: Engine<MState> = {
       order: [],
       hand: 0,
       hands: cfg.hands as number,
+      level: cfg.level as number,
       dealer: 0,
       dealerIdx: 0,
       round: 0,

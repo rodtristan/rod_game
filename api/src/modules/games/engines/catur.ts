@@ -7,7 +7,7 @@
 // Papan: b[r * 8 + c], r = 0 baris 8 (Hitam) … r = 7 baris 1 (Putih). Bidak: KQRBNP Putih, kqrbnp Hitam, '' kosong.
 // Bot: negamax alfa-beta (kedalaman = tingkat 1–3) + nilai materi & posisi.
 // ================================================================
-import { fail, int, type Engine, type Seat } from './types';
+import { any, blunder, fail, int, levelOf, type Engine, type Seat } from './types';
 
 export interface CMove {
   from: number;
@@ -279,7 +279,12 @@ function evaluate(p: Pos): number {
   return v;
 }
 const MATE = 100_000;
+/** Batas waktu berpikir (fungsi server punya batas ±10 dtk): lewat → pencarian dibatalkan, pakai kedalaman sebelumnya. */
+const THINK_MS = 2500;
+let deadline = Infinity;
+class Timeout extends Error {}
 function negamax(p: Pos, depth: number, alpha: number, beta: number): number {
+  if (depth > 0 && Date.now() > deadline) throw new Timeout();
   const moves = legalMoves(p);
   if (!moves.length) return inCheck(p) ? -MATE - depth : 0;
   if (depth === 0) return evaluate(p);
@@ -293,16 +298,32 @@ function negamax(p: Pos, depth: number, alpha: number, beta: number): number {
   }
   return best;
 }
-function botMove(s: CState): CMove {
+/** Kedalaman pencarian per tingkat (Mudah → Ekstrem); tingkat rendah juga kadang melangkah acak. */
+const DEPTH = [1, 2, 3, 3, 4];
+export function botMove(s: CState): CMove {
   const moves = legalMoves(s);
-  let best = -Infinity;
+  if (blunder(s.level)) return any(moves);
+  const max = DEPTH[(s.level ?? 2) - 1] ?? 2;
   let choice = moves[0];
-  for (const m of moves) {
-    const n = apply(s, m);
-    // hindari pengulangan bila sedang unggul; sedikit acak agar tidak monoton
-    const repeat = (s.seen[key(n)] ?? 0) >= 2 ? -Math.sign(evaluate(s)) * 300 : 0;
-    const v = -negamax(n, s.level - 1, -Infinity, Infinity) + repeat + Math.random() * 12;
-    if (v > best) [best, choice] = [v, m];
+  deadline = Date.now() + THINK_MS;
+  try {
+    // pendalaman bertahap: setiap kedalaman yang selesai menggantikan pilihan sebelumnya
+    for (let depth = 1; depth <= max; depth++) {
+      let best = -Infinity;
+      let pick = choice;
+      for (const m of moves) {
+        const n = apply(s, m);
+        // hindari pengulangan bila sedang unggul; sedikit acak agar tidak monoton
+        const repeat = (s.seen[key(n)] ?? 0) >= 2 ? -Math.sign(evaluate(s)) * 300 : 0;
+        const v = -negamax(n, depth - 1, -Infinity, Infinity) + repeat + Math.random() * 12;
+        if (v > best) [best, pick] = [v, m];
+      }
+      choice = pick;
+    }
+  } catch (e) {
+    if (!(e instanceof Timeout)) throw e;
+  } finally {
+    deadline = Infinity;
   }
   return choice;
 }
@@ -310,12 +331,12 @@ function botMove(s: CState): CMove {
 export const catur: Engine<CState> = {
   code: 'catur',
   name: 'Catur',
-  description: 'Catur klasik aturan FIDE: rokade, en passant, promosi, skakmat, pat & remis. Lawan teman atau bot 3 tingkat.',
+  description: 'Catur klasik aturan FIDE: rokade, en passant, promosi, skakmat, pat & remis. Lawan teman atau bot 5 tingkat.',
   icon: 'crown',
   menuName: 'Catur',
   minPlayers: 2,
   maxPlayers: 2,
-  settings: (x) => ({ level: int(x?.level, 1, 3, 2) }),
+  settings: (x) => ({ level: levelOf(x) }),
   init(seats, cfg) {
     const s: CState = {
       players: seats.map((x) => ({ name: x.name, color: x.color })),

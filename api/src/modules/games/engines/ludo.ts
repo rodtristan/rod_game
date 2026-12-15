@@ -4,7 +4,7 @@
 // Posisi pion relatif pemain: -1 kandang, 0–50 lintasan utama, 51–55 jalur rumah, 56 rumah.
 // Petak lintasan absolut = (slot × 13 + posisi) mod 52; slot = warna (0 merah, 1 hijau, 2 kuning, 3 biru).
 // ================================================================
-import { fail, int, roll, type Engine } from './types';
+import { any, blunder, fail, int, levelOf, roll, type Engine } from './types';
 
 export const HOME = 56;
 export const SAFE = [0, 8, 13, 21, 26, 34, 39, 47];
@@ -28,6 +28,8 @@ export interface LState {
   last: { seat: number; token: number; from: number; to: number; captured: { seat: number; token: number }[] } | null;
   log: { seq: number; t: string }[];
   seq: number;
+  /** tingkat bot 1–5 */
+  level?: number;
 }
 
 const log = (s: LState, t: string) => {
@@ -108,8 +110,8 @@ export const ludo: Engine<LState> = {
   minPlayers: 2,
   maxPlayers: 4,
   meta: { safe: SAFE, home: HOME },
-  settings: () => ({}),
-  init(seats) {
+  settings: (x) => ({ level: levelOf(x) }),
+  init(seats, cfg) {
     const slots = seats.length === 2 ? [0, 2] : [0, 1, 2, 3];
     const s: LState = {
       players: seats.map((x, i) => ({ name: x.name, color: x.color, slot: slots[i], tokens: [-1, -1, -1, -1], out: false })),
@@ -123,6 +125,7 @@ export const ludo: Engine<LState> = {
       last: null,
       log: [],
       seq: 0,
+      level: cfg.level as number,
     };
     log(s, `Permainan dimulai! Giliran ${s.players[0].name}.`);
     return s;
@@ -156,7 +159,7 @@ export const ludo: Engine<LState> = {
   bot(s, seats) {
     if (s.phase === 'over' || !seats[s.turn]?.isBot) return null;
     if (s.phase === 'roll') return { seat: s.turn, action: { type: 'roll' } };
-    const best = [...s.movable].sort((x, y) => score(s, s.turn, y) - score(s, s.turn, x))[0];
+    const best = blunder(s.level) ? any(s.movable) : [...s.movable].sort((x, y) => score(s, s.turn, y) - score(s, s.turn, x))[0];
     return { seat: s.turn, action: { type: 'move', token: best } };
   },
   result: (s) => ({ over: s.phase === 'over', winner: s.winner }),

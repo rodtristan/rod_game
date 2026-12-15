@@ -196,7 +196,7 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
                 </span>
               ) : null}
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: pl.color }} title={TOKEN_NAMES[i % 6]}>
-                {seats[i]?.isBot ? <Icon name="bot" className="size-4" /> : pl.name.slice(0, 1).toUpperCase()}
+                {seats[i]?.isBot || seats[i]?.auto ? <Icon name="bot" className="size-4" /> : pl.name.slice(0, 1).toUpperCase()}
               </span>
               <div className="min-w-0 flex-1">
                 <div className={cx('truncate text-xs font-semibold text-highlighted', pl.out && 'line-through')}>

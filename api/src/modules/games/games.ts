@@ -12,7 +12,8 @@
 //   POST /games/scores · GET /games/leaderboard · GET /games/stats · GET /games/history
 // Real-time: setiap perubahan menaikkan Rooms.Version. Penunggu di instance yang sama dibangunkan seketika (notify);
 // instance lain memeriksa Version tiap 250 ms (satu query ringan per room per instance, dibagi semua penunggu).
-// Bot: dijalankan oleh penunggu (satu langkah per ±0,8 dtk) → tanpa worker / cron.
+// Bot: dijalankan oleh penunggu (satu langkah per ±0,8 dtk) → tanpa worker / cron. Pemain manusia yang diam 5 menit
+// saat harus bertindak ditandai `auto` → bot memainkan kursinya sampai ia bertindak lagi atau menekan "Saya kembali".
 // ================================================================
 import {
   BadRequestException,
@@ -45,6 +46,7 @@ import { GameError, type Engine } from './engines/types';
 const COLORS = ['#ef4444', '#22c55e', '#eab308', '#3b82f6', '#a855f7', '#f97316'];
 const BOT_NAMES = ['Bot Andi', 'Bot Sari', 'Bot Joko', 'Bot Wati', 'Bot Budi', 'Bot Rina'];
 const BOT_DELAY_MS = 800;
+const IDLE_MS = 5 * 60_000;
 const WAIT_MS = 25_000;
 // Kolom room tanpa State (JSONB besar) — untuk daftar lobi, hemat egress Supabase.
 const { State: _state, ...ROOM_LIST_COLS } = getTableColumns(rooms);
@@ -307,7 +309,21 @@ export class GamesService {
         if (seat < 0) throw new ForbiddenException('Kamu bukan pemain di room ini');
         const state = r.State as object;
         this.engine(r.GameCode).act(state, seat, { ...action, type: action.type as string });
-        return this.settle(r, state);
+        const patch = this.settle(r, state);
+        // bertindak sendiri = sudah kembali → bot berhenti memainkan kursinya
+        return r.Seats[seat].auto ? { ...patch, Seats: r.Seats.map((x, i) => (i === seat ? { ...x, auto: false } : x)) } : patch;
+      }),
+      acc,
+    );
+  }
+
+  /** "Saya kembali": hentikan bot yang memainkan kursi pemain ini setelah ia diam 5 menit. */
+  async back(acc: Access, id: string) {
+    return this.view(
+      await this.mutate(id, (r) => {
+        const seat = r.Seats.findIndex((s) => s.userId === acc.id);
+        if (seat < 0 || !r.Seats[seat].auto) return null;
+        return { Seats: r.Seats.map((x, i) => (i === seat ? { ...x, auto: false } : x)) };
       }),
       acc,
     );
@@ -359,20 +375,45 @@ export class GamesService {
     return { ok: true };
   }
 
+  /** Langkah bot per Version (hanya yang ada; null bisa berubah seiring waktu, mis. jeda ambil ubin). Bot catur /
+   *  empat sejajar tingkat tinggi mahal → dihitung sekali per Version, bukan tiap pemeriksaan long-poll. */
+  private botMoves = new Map<string, { seat: number; action: Record<string, unknown> & { type: string }; idle: boolean }>();
+
+  /** Langkah bot berikutnya bila jedanya sudah lewat: kursi bot / `auto`, atau manusia yang diam ≥ IDLE_MS. */
+  private nextBot(r: Room) {
+    if (r.Status !== 'PLAYING') return null;
+    const quiet = Date.now() - new Date(r.UpdatedAt).getTime();
+    if (quiet < BOT_DELAY_MS) return null;
+    const key = `${r.ID}:${r.Version}`;
+    const hit = this.botMoves.get(key);
+    if (hit) return hit;
+    const e = this.engine(r.GameCode);
+    let move = e.bot(r.State, r.Seats.map((s) => (s.auto ? { ...s, isBot: true } : s)));
+    let idle = false;
+    if (!move && quiet >= IDLE_MS) {
+      move = e.bot(r.State, r.Seats.map((s) => ({ ...s, isBot: true })));
+      idle = !!move;
+    }
+    if (!move) return null;
+    if (this.botMoves.size > 300) this.botMoves.clear();
+    const res = { ...move, idle };
+    this.botMoves.set(key, res);
+    return res;
+  }
+
   /** Jalankan satu langkah bot bila gilirannya dan jeda sudah lewat. */
   private async botStep(r: Room): Promise<Room> {
-    if (r.Status !== 'PLAYING') return r;
+    const move = this.nextBot(r);
+    if (!move) return r;
     const e = this.engine(r.GameCode);
-    const due = Date.now() - new Date(r.UpdatedAt).getTime() >= BOT_DELAY_MS;
-    if (!due || !e.bot(r.State, r.Seats)) return r;
     try {
       return await this.mutate(r.ID, (cur) => {
         if (cur.Version !== r.Version) return null; // sudah dijalankan penunggu lain
         const state = cur.State as object;
-        const move = e.bot(state, cur.Seats);
-        if (!move) return null;
         e.act(state, move.seat, move.action);
-        return this.settle(cur, state);
+        const patch = this.settle(cur, state);
+        // manusia diam 5 menit → kursinya terus dimainkan bot sampai ia kembali
+        return move.idle && cur.Seats[move.seat]?.userId ? { ...patch, Seats: cur.Seats.map((x, i) => (i === move.seat ? { ...x, auto: true } : x)) } : patch;
       });
     } catch {
       return this.load(r.ID); // bentrok / aksi bot ditolak → biarkan poll berikutnya
@@ -420,7 +461,7 @@ export class GamesService {
         await this.sleep(id, 500);
         const cur = await this.version(id);
         if (cur === null) throw new NotFoundException('Room sudah dihapus');
-        const botDue = r.Status === 'PLAYING' && Date.now() - new Date(r.UpdatedAt).getTime() >= BOT_DELAY_MS && this.engine(r.GameCode).bot(r.State, r.Seats);
+        const botDue = cur === r.Version && this.nextBot(r);
         if (cur > v || botDue || Date.now() >= deadline) break;
       }
     }
@@ -554,6 +595,9 @@ export class GamesController {
   }
   @Post('rooms/:id/action') @HttpCode(200) action(@CurrentUser() acc: Access, @Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
     return this.svc.action(acc, id, body);
+  }
+  @Post('rooms/:id/back') @HttpCode(200) back(@CurrentUser() acc: Access, @Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.back(acc, id);
   }
   @Post('rooms/:id/resign') @HttpCode(200) resign(@CurrentUser() acc: Access, @Param('id', ParseUUIDPipe) id: string) {
     return this.svc.resign(acc, id);

@@ -98,6 +98,14 @@ export function RoomList({ game }: { game?: string }) {
   );
 }
 
+export const BOT_LEVELS = [
+  ['Mudah', 'sering salah langkah'],
+  ['Sedang', 'kadang salah langkah'],
+  ['Sulit', 'jarang salah'],
+  ['Sangat Sulit', 'hampir tak pernah salah'],
+  ['Ekstrem', 'selalu langkah terbaik'],
+] as const;
+
 function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () => void; onCreated: (id: string) => void }) {
   const { me } = useSession();
   const toast = useToast();
@@ -111,7 +119,8 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
     e.preventDefault();
     setBusy(true);
     try {
-      const v = await request<RoomView>('post', 'games/rooms', { game: game.code, name, maxPlayers, settings: game.code === 'monopoly' ? s : game.code === 'kilat' ? { target } : game.code === 'catur' ? { level } : undefined });
+      const extra = game.code === 'monopoly' ? s : game.code === 'kilat' ? { target } : {};
+      const v = await request<RoomView>('post', 'games/rooms', { game: game.code, name, maxPlayers, settings: { ...extra, level } });
       onCreated(v.room.ID);
     } catch (err) {
       toast((err as Error).message, 'error');
@@ -150,12 +159,15 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
             </Select>
           </Field>
         )}
-        {game.code === 'catur' && (
-          <Field label="Tingkat bot" hint="Berlaku bila kamu menambahkan bot sebagai lawan">
+        {/* ular tangga murni dadu → bot tanpa keputusan, tingkat tidak berpengaruh */}
+        {game.code !== 'snakes' && (
+          <Field label="Tingkat bot" hint="Berlaku untuk bot lawan dan bot yang menggantikan pemain yang diam 5 menit">
             <Select value={level} onChange={(e) => setLevel(Number(e.target.value))}>
-              <option value={1}>Mudah</option>
-              <option value={2}>Sedang</option>
-              <option value={3}>Sulit</option>
+              {BOT_LEVELS.map(([name, desc], i) => (
+                <option key={name} value={i + 1}>
+                  {name} — {desc}
+                </option>
+              ))}
             </Select>
           </Field>
         )}

@@ -1,8 +1,10 @@
 // ================================================================
 // grid.ts — Permainan papan 2 pemain: Empat Sejajar (7×6, pion jatuh ke bawah) dan XOX (3×3).
-// Bot: minimax alfa-beta (XOX sempurna; Empat Sejajar kedalaman 5 + heuristik jendela 4 sel).
+// Bot 5 tingkat. XOX: 1 acak · 2 menang/tutup selain itu acak · 3–5 minimax sempurna (tak terkalahkan; 4–5 memilih
+// langkah optimal yang paling banyak menjebak lawan). Empat Sejajar: minimax alfa-beta kedalaman 1/2/4/6/7 + heuristik
+// jendela 4 sel, tingkat rendah kadang melangkah acak.
 // ================================================================
-import { fail, int, type Engine } from './types';
+import { any, blunder, fail, int, levelOf, type Engine } from './types';
 
 export interface GState {
   players: { name: string; color: string }[];
@@ -18,6 +20,8 @@ export interface GState {
   line: number[] | null;
   lastMove: number | null;
   moves: number;
+  /** tingkat bot 1–5 */
+  level?: number;
 }
 
 function findLine(s: GState, who: number): number[] | null {
@@ -118,14 +122,44 @@ const clone = (s: GState): GState => ({ ...s, cells: [...s.cells] });
 /** Kolom tengah dulu → pemangkasan alfa-beta lebih efektif. */
 const order = (s: GState) => picks(s).sort((a, b) => Math.abs(a - (s.cols - 1) / 2) - Math.abs(b - (s.cols - 1) / 2));
 
-function botPick(s: GState): number {
-  const depth = s.gravity ? 5 : 9;
+/** Langkah yang langsung menang, atau menutup kemenangan lawan; null bila tidak ada. */
+function winOrBlock(s: GState): number | null {
+  for (const who of [s.turn, 1 - s.turn])
+    for (const p of picks(s)) {
+      const t = clone(s);
+      t.turn = who;
+      place(t, p);
+      if (t.winner === who) return p;
+    }
+  return null;
+}
+
+/** Jumlah balasan lawan yang membuatnya kalah (permainan sempurna) — untuk memilih langkah optimal paling menjebak. */
+function traps(t: GState, me: number): number {
+  if (t.winner !== null || t.draw) return 0;
+  return picks(t).filter((p) => {
+    const u = clone(t);
+    place(u, p);
+    return minimax(u, 9, -Infinity, Infinity, me) > 5000;
+  }).length;
+}
+
+export function botPick(s: GState): number {
+  const lv = s.level ?? 3;
+  const all = picks(s);
+  if (lv === 1) return any(all);
+  if (!s.gravity && lv === 2) return winOrBlock(s) ?? any(all);
+  if (s.gravity && blunder(lv)) return winOrBlock(s) ?? any(all);
+  const depth = s.gravity ? [1, 2, 4, 6, 7][lv - 1] : 9;
   let best = -Infinity;
   let choice = order(s)[0];
   for (const p of order(s)) {
     const t = clone(s);
     place(t, p);
-    const v = minimax(t, depth - 1, -Infinity, Infinity, s.turn) + Math.random() * 0.5; // sedikit acak agar tidak monoton
+    let v = minimax(t, depth - 1, -Infinity, Infinity, s.turn);
+    // XOX 4–5: di antara langkah sama nilainya, pilih yang paling banyak menjebak; selain itu sedikit acak agar tidak monoton
+    if (!s.gravity && lv >= 4 && Math.abs(v) < 5000) v += traps(t, s.turn) * 0.1 + (lv === 4 ? Math.random() * 0.05 : 0);
+    else v += Math.random() * 0.5;
     if (v > best) [best, choice] = [v, p];
   }
   return choice;
@@ -140,8 +174,8 @@ function gridEngine(code: string, name: string, description: string, icon: strin
     menuName: name,
     minPlayers: 2,
     maxPlayers: 2,
-    settings: () => ({}),
-    init: (seats) => ({
+    settings: (x) => ({ level: levelOf(x) }),
+    init: (seats, cfg) => ({
       players: seats.map((x) => ({ name: x.name, color: x.color })),
       cols,
       rows,
@@ -154,6 +188,7 @@ function gridEngine(code: string, name: string, description: string, icon: strin
       line: null,
       lastMove: null,
       moves: 0,
+      level: cfg.level as number,
     }),
     act(s, seat, a) {
       if (s.winner !== null || s.draw) fail('Permainan sudah selesai');
@@ -172,4 +207,4 @@ function gridEngine(code: string, name: string, description: string, icon: strin
 }
 
 export const connect4 = gridEngine('connect4', 'Empat Sejajar', 'Jatuhkan koin bergantian, susun 4 sejajar — mendatar, tegak, atau miring.', 'grid-3x3', 7, 6, 4, true);
-export const tictactoe = gridEngine('tictactoe', 'XOX', 'Klasik 3×3: tiga sejajar menang. Lawan teman atau bot yang tak terkalahkan.', 'hash', 3, 3, 3, false);
+export const tictactoe = gridEngine('tictactoe', 'XOX', 'Klasik 3×3: tiga sejajar menang. Lawan teman atau bot 5 tingkat (Sulit ke atas tak terkalahkan).', 'hash', 3, 3, 3, false);

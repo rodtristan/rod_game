@@ -127,6 +127,8 @@ export interface SeatRow {
   name: string;
   isBot: boolean;
   color: string;
+  /** Pemain manusia diam 5 menit di gilirannya → bot memainkan kursinya sampai ia kembali (aksi apa pun / "Saya kembali"). */
+  auto?: boolean;
 }
 
 export const rooms = gameSchema.table(

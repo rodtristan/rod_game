@@ -111,6 +111,17 @@ export function RoomPage({ id }: { id: string }) {
         )}
       </div>
 
+      {room.Status === 'PLAYING' && joined && room.Seats[view.me]?.auto && (
+        <div role="status" className="flex flex-wrap items-center gap-2 border-b border-warning/40 bg-warning/15 px-3 py-2 text-sm sm:px-6">
+          <span className="text-lg">🤖</span>
+          <span className="min-w-0 flex-1">
+            <b>Bot sedang memainkan giliranmu</b> karena kamu tidak bergerak selama 5 menit. Tekan tombol ini (atau langsung jalan) untuk main sendiri lagi.
+          </span>
+          <Button size="sm" icon="hand" loading={busy === 'back'} onClick={() => run('back', () => call('back'))}>
+            Saya kembali
+          </Button>
+        </div>
+      )}
       {room.Status === 'WAITING' ? (
         <main className="mx-auto w-full max-w-3xl flex-1 px-3 py-8 sm:px-6">
           <div className="rounded-2xl bg-elevated/40 p-6 ring-1 ring-default">

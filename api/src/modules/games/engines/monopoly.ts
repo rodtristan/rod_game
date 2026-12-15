@@ -7,7 +7,7 @@
 // tukar-menukar antar pemain, jackpot Parkir Bebas (opsional), batas putaran (pemenang = kekayaan terbesar).
 // Fase: turn (lempar / kelola / akhiri) · buy · auction · trade · debt · over. Semua aksi pemain manusia & bot lewat act().
 // ================================================================
-import { fail, int, roll, shuffle, type Action, type Engine, type Seat } from './types';
+import { blunder, fail, int, levelOf, roll, shuffle, type Action, type Engine, type Seat } from './types';
 
 type TileType = 'go' | 'property' | 'station' | 'utility' | 'tax' | 'chance' | 'community' | 'jail' | 'parking' | 'gotojail';
 export interface Tile {
@@ -179,7 +179,7 @@ export interface MState {
   bank: { houses: number; hotels: number };
   pot: number;
   round: number;
-  settings: { startCash: number; salary: number; maxRounds: number; auction: boolean; jackpot: boolean; currency?: Currency };
+  settings: { startCash: number; salary: number; maxRounds: number; auction: boolean; jackpot: boolean; currency?: Currency; level?: number };
   log: { seq: number; t: string }[];
   seq: number;
   winner: number | null;
@@ -778,6 +778,8 @@ function bot(s: MState, seats: Seat[]): { seat: number; action: Action } | null 
   if (!seats[actor]?.isBot) return null;
   const p = s.players[actor];
   const go = (action: Action) => ({ seat: actor, action });
+  const lv = s.settings.level ?? 2;
+  const slip = blunder(lv); // tingkat rendah: kadang keputusan buruk (lewatkan beli / lelang / bangun)
   switch (s.phase) {
     case 'debt':
       if (p.cash >= s.debt!.amount) return go({ type: 'payDebt' });
@@ -786,26 +788,27 @@ function bot(s: MState, seats: Seat[]): { seat: number; action: Action } | null 
       const tr = s.trade!;
       const gain = tr.give.cash + tr.give.tiles.reduce((v, i) => v + tileValue(s, actor, i), 0) + tr.give.cards * 50;
       const loss = tr.get.cash + tr.get.tiles.reduce((v, i) => v + tileValue(s, tr.from, i), 0) + tr.get.cards * 50;
-      return go({ type: gain >= loss * 1.1 ? 'accept' : 'reject' });
+      // makin tinggi tingkatnya makin pelit menerima tukar
+      return go({ type: gain >= loss * [0.85, 1, 1.1, 1.2, 1.3][lv - 1] ? 'accept' : 'reject' });
     }
     case 'auction': {
       const au = s.auction!;
       const price = BOARD[au.tile].price!;
       const cap = Math.min(p.cash - 100, price * (completesGroup(s, actor, au.tile) ? 1.5 : 0.9));
       const next = au.high + 10;
-      return go(next <= cap && au.bidder !== actor ? { type: 'bid', amount: next } : { type: 'pass' });
+      return go(next <= cap && au.bidder !== actor && !slip ? { type: 'bid', amount: next } : { type: 'pass' });
     }
     case 'buy': {
       const t = BOARD[p.pos];
       const want = p.cash - t.price! >= 150 || (completesGroup(s, actor, t.i) && p.cash >= t.price!);
-      return go({ type: want ? 'buy' : 'decline' });
+      return go({ type: want && !slip ? 'buy' : 'decline' });
     }
     default: {
       if (p.inJail && !s.rolled) {
         if (p.cards.length) return go({ type: 'useCard' });
         if (p.cash > 600 && s.round < 15) return go({ type: 'payBail' });
       }
-      const imp = improve(s, actor);
+      const imp = slip ? null : improve(s, actor);
       if (imp) return go(imp);
       return go({ type: !s.rolled || s.again ? 'roll' : 'end' });
     }
@@ -827,6 +830,7 @@ export const monopoly: Engine<MState> = {
     auction: i?.auction !== false,
     jackpot: i?.jackpot === true,
     currency: i?.currency === 'IDR' ? 'IDR' : 'USD',
+    level: levelOf(i),
   }),
   init(seats, st) {
     const settings = st as MState['settings'];

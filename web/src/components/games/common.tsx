@@ -59,11 +59,12 @@ export function Players({ seats, turn, me, extra }: { seats: Seat[]; turn: numbe
       {seats.map((s, i) => (
         <li key={i} className={cx('flex items-center gap-2 rounded-lg px-2 py-1.5 ring-1 transition', i === turn ? 'bg-primary/10 ring-primary/50' : 'ring-transparent')}>
           <span className="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: s.color }}>
-            {s.isBot ? <Icon name="bot" className="size-4" /> : s.name.slice(0, 1).toUpperCase()}
+            {s.isBot || s.auto ? <Icon name="bot" className="size-4" /> : s.name.slice(0, 1).toUpperCase()}
           </span>
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-highlighted">
             {s.name}
             {i === me && <span className="ms-1 text-xs text-primary">(kamu)</span>}
+            {s.auto && <span className="ms-1 text-xs text-warning" title="Diam 5 menit — sementara dimainkan bot">· bot sementara</span>}
           </span>
           {extra?.(i)}
           {i === turn && <span className="size-2 animate-ping rounded-full bg-primary" />}

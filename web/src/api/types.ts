@@ -33,6 +33,8 @@ export interface Seat {
   name: string;
   isBot: boolean;
   color: string;
+  /** diam 5 menit di gilirannya → kursi sedang dimainkan bot */
+  auto?: boolean;
 }
 
 export interface Room {

@@ -57,3 +57,11 @@ export const int = (v: unknown, min: number, max: number, def: number) => {
   const n = Number(v);
   return Number.isInteger(n) && n >= min && n <= max ? n : def;
 };
+
+// ── tingkat bot (sama untuk semua permainan): 1 Mudah · 2 Sedang · 3 Sulit · 4 Sangat Sulit · 5 Ekstrem ──
+export const LEVELS = ['Mudah', 'Sedang', 'Sulit', 'Sangat Sulit', 'Ekstrem'];
+export const levelOf = (x: Record<string, unknown> | undefined) => int(x?.level, 1, 5, 2);
+/** Peluang bot sengaja memilih langkah acak (salah) per tingkat — Ekstrem tidak pernah. */
+const BLUNDER = [0.45, 0.22, 0.08, 0.02, 0];
+export const blunder = (level: number | undefined) => Math.random() < (BLUNDER[(level ?? 2) - 1] ?? 0.22);
+export const any = <T>(a: T[]): T => a[randomInt(0, a.length)];

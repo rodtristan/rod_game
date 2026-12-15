@@ -634,3 +634,55 @@ html[data-embed] .lx-chrome {
     animation: none;
   }
 }
+
+/* ── Mini game: Tebak Kata ── */
+@keyframes wg-pop {
+  50% {
+    transform: scale(1.12);
+  }
+}
+.wg-pop {
+  animation: wg-pop 0.1s ease-out;
+}
+@keyframes wg-flip {
+  50% {
+    transform: rotateX(90deg);
+  }
+}
+/* warna muncul di tengah putaran: background ikut ditunda lewat transition-delay */
+.wg-flip {
+  animation: wg-flip 0.5s ease-in-out both;
+  transition: background-color 0s, border-color 0s, color 0s;
+}
+@keyframes wg-shake {
+  20%,
+  60% {
+    translate: -6px 0;
+  }
+  40%,
+  80% {
+    translate: 6px 0;
+  }
+}
+.wg-shake {
+  animation: wg-shake 0.4s ease-in-out;
+}
+@keyframes wg-bounce {
+  40% {
+    translate: 0 -30%;
+  }
+  60% {
+    translate: 0 4%;
+  }
+}
+.wg-bounce {
+  animation: wg-bounce 0.5s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wg-pop,
+  .wg-flip,
+  .wg-shake,
+  .wg-bounce {
+    animation: none;
+  }
+}

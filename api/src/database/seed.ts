@@ -5,6 +5,7 @@
 // ================================================================
 import { eq, sql } from 'drizzle-orm';
 import { hashPassword } from '../common/security';
+import { MINI_GAMES } from '../modules/games/engines';
 import type { DB } from './db';
 import { menus, roleMenus, roles, userRoles, users } from './schema';
 
@@ -30,6 +31,7 @@ export const MENU_TREE: Seed[] = [
       { name: 'XOX', icon: 'hash', route: '/games/tictactoe' },
     ],
   },
+  { name: 'Mini Game', icon: 'joystick', children: MINI_GAMES.map((g) => ({ name: g.menuName, icon: g.icon, route: `/games/${g.code}` })) },
   { name: 'Peringkat', icon: 'trophy', route: '/leaderboard' },
   { name: 'Riwayat Main', icon: 'history', route: '/history' },
   {
@@ -73,7 +75,7 @@ export async function seed(db: DB, log = console.log) {
   const [has] = await db.select({ m: roleMenus.MenuID }).from(roleMenus).where(eq(roleMenus.RoleID, player.ID)).limit(1);
   if (!has) await db.insert(roleMenus).values(playerMenus.map((MenuID) => ({ RoleID: player.ID, MenuID })));
   // semua permainan (termasuk yang baru dirilis) selalu terbuka untuk role Pemain & role lain yang punya Lobi Room
-  const games = (MENU_TREE.find((m) => m.name === 'Permainan')?.children ?? []).map((c) => ids.get(c.name)!);
+  const games = [...(MENU_TREE.find((m) => m.name === 'Permainan')?.children ?? []), ...MENU_TREE.filter((m) => m.name === 'Mini Game').flatMap((m) => [m, ...m.children!])].map((c) => ids.get(c.name)!);
   const lobby = ids.get('Lobi Room')!;
   const holders = await db.select({ RoleID: roleMenus.RoleID }).from(roleMenus).where(eq(roleMenus.MenuID, lobby));
   const gameRoles = new Set([player.ID, ...holders.map((h) => h.RoleID)]);
