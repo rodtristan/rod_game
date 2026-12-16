@@ -5,11 +5,11 @@
 // ================================================================
 import { useEffect, useRef, useState } from 'react';
 import { Button, cx } from '@/components/ui';
-import { AutoBanner, canvasPoint, LEVEL_NAMES, MiniPage, Overlay, Segmented, sfx, submitScore, useCanvas, useIdle, useLoop, useSaved, type Level } from './kit';
-import { aimHit, botPlace, botShot, breakDecision, canPlace, CONFIG, groupOf, HEAD_X, judge, moving, newEvents, newPool, onEight, ownLeft, physics, POCKET_NAMES, POCKETS, strike, type Ball, type Events, type Pool } from './logic/biliar';
+import { AutoBanner, canvasPoint, LEVEL_NAMES, MiniPage, Overlay, Segmented, sfx, submitScore, useCanvas, useIdle, useLoop, useNoScrollKeys, useSaved, type Level } from './kit';
+import { aimHit, botPlace, botShot, breakDecision, canPlace, CM, CONFIG, CUSHIONS, groupOf, HEAD_X, J, judge, moving, newEvents, newPool, onEight, ownLeft, physics, POCKET_NAMES, POCKETS, SM, strike, type Ball, type Events, type Pool, type Spin } from './logic/biliar';
 
 const { L, W, r: BR } = CONFIG;
-const M = 30; // bingkai
+const M = 36; // bingkai kayu + bantalan
 const CW = L + M * 2;
 const CH = W + M * 2;
 const BALL_COLORS = ['#f8fafc', '#facc15', '#2563eb', '#dc2626', '#7c3aed', '#f97316', '#16a34a', '#7f1d1d', '#111827'];
@@ -36,6 +36,7 @@ export default function Biliar() {
   const [assisted, setAssisted] = useState(false);
   const [shooting, setShooting] = useState(false);
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null);
+  const [spin, setSpin] = useState<Spin>({ x: 0, y: 0 });
   const shot = useRef<Shooting | null>(null);
   const angle = useRef(0);
   const pull = useRef<{ x: number; y: number } | null>(null);
@@ -69,11 +70,12 @@ export default function Biliar() {
       }
     }
   };
-  const shoot = (a: number, pw: number, call: number | null) => {
+  const shoot = (a: number, pw: number, call: number | null, sp: Spin = spin) => {
     if (shooting || pool.inHand) return;
     if (onEight(pool) && call === null) return setLog((l) => ['Pilih dulu lubang tujuan bola 8 (klik salah satu lubang).', ...l]);
     const balls = pool.balls.map((b) => ({ ...b }));
-    strike(balls, a, pw);
+    strike(balls, a, pw, sp);
+    setSpin({ x: 0, y: 0 });
     shot.current = { balls, ev: newEvents(), pre: pool, called: call };
     setShooting(true);
     sfx(300 + pw * 400, 0.06, 'square', 0.04);
@@ -94,7 +96,7 @@ export default function Biliar() {
         after(judge(s.pre, s.balls, s.ev, s.called));
       }
     },
-    () => draw(ctx.current, shot.current?.balls ?? pool.balls, pool, humanTurn && !pool.inHand ? angle.current : null, ghost, called, pull.current ? power : 0),
+    () => draw(ctx.current, shot.current?.balls ?? pool.balls, pool, humanTurn && !pool.inHand ? angle.current : null, ghost, called, pull.current ? power : 0, spin),
   );
 
   // jam membidik 30 detik
@@ -126,7 +128,7 @@ export default function Biliar() {
       const s = botShot(pool, lv);
       angle.current = s.angle;
       setCalled(s.called);
-      setTimeout(() => shoot(s.angle, s.power, s.called), 700);
+      setTimeout(() => shoot(s.angle, s.power, s.called, s.spin), 700);
     }, 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,6 +140,32 @@ export default function Biliar() {
       return () => clearTimeout(t);
     }
   });  
+
+  // keyboard: ←/→ bidik halus (Shift = kasar), ↑/↓ tenaga, Spasi pukul
+  useNoScrollKeys(humanTurn);
+  useEffect(() => {
+    if (!humanTurn || pool.inHand) return;
+    const h = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input, textarea, select')) return;
+      const step = ((e.shiftKey ? 1 : 0.1) * Math.PI) / 180;
+      if (e.key === 'ArrowLeft') angle.current -= step;
+      else if (e.key === 'ArrowRight') angle.current += step;
+      else if (e.key === 'ArrowUp') setPower((p) => Math.min(1, p + 0.05));
+      else if (e.key === 'ArrowDown') setPower((p) => Math.max(0.03, p - 0.05));
+      else if (e.key === ' ' && !e.repeat) shoot(angle.current, power, called);
+      else if ('wasd'.includes(e.key.toLowerCase()) && e.key.length === 1) {
+        const [ddx, ddy] = { w: [0, 0.1], s: [0, -0.1], a: [-0.1, 0], d: [0.1, 0] }[e.key.toLowerCase() as 'w']!;
+        setSpin((p) => {
+          const n = { x: p.x + ddx, y: p.y + ddy };
+          const m = Math.hypot(n.x, n.y);
+          return m > CONFIG.maxTip ? { x: (n.x * CONFIG.maxTip) / m, y: (n.y * CONFIG.maxTip) / m } : n;
+        });
+      }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
+  const nudge = (deg: number) => (angle.current += (deg * Math.PI) / 180);
 
   const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const p = canvasPoint(e.currentTarget, e, CW, CH);
@@ -251,10 +279,19 @@ export default function Biliar() {
                     <input type="range" min={3} max={100} value={Math.round(power * 100)} onChange={(e) => setPower(Number(e.target.value) / 100)} className="flex-1" aria-label="Tenaga pukulan" />
                     <b className="w-9 text-end tabular-nums">{Math.round(power * 100)}%</b>
                   </label>
+                  <div className="mt-2 flex items-center gap-1" role="group" aria-label="Bidik halus">
+                    <span className="me-auto text-xs">Bidik halus</span>
+                    {[-1, -0.1, 0.1, 1].map((d) => (
+                      <Button key={d} size="xs" variant="soft" color="neutral" onClick={() => nudge(d)} aria-label={`Putar bidikan ${d > 0 ? 'kanan' : 'kiri'} ${Math.abs(d)} derajat`}>
+                        {d < 0 ? (d === -1 ? '«' : '‹') : d === 1 ? '»' : '›'}
+                      </Button>
+                    ))}
+                  </div>
+                  <SpinPicker spin={spin} onChange={setSpin} />
                   <Button className="mt-2 w-full" icon="zap" onClick={() => shoot(angle.current, power, called)}>
                     Pukul
                   </Button>
-                  <p className="mt-1 text-[0.7rem] text-muted">Mouse: arahkan untuk membidik, tekan & tarik menjauh untuk tenaga, lepas untuk memukul. HP: geser di meja untuk membidik.</p>
+                  <p className="mt-1 text-[0.7rem] text-muted">Mouse: arahkan untuk membidik, tekan & tarik menjauh untuk tenaga, lepas untuk memukul. HP: geser di meja untuk membidik. Keyboard: ←/→ bidik (Shift = cepat), ↑/↓ tenaga, Spasi pukul.</p>
                 </>
               )}
             </div>
@@ -303,16 +340,101 @@ function drawBall(g: CanvasRenderingContext2D, b: Ball) {
   }
 }
 
-function draw(g: CanvasRenderingContext2D | null, balls: Ball[], pool: Pool, angle: number | null, ghost: { x: number; y: number } | null, called: number | null, pulling: number) {
-  if (!g) return;
-  g.fillStyle = '#7c2d12';
+const spinName = (s: Spin) => {
+  const v = s.y > 0.05 ? 'atas (follow)' : s.y < -0.05 ? 'bawah (draw)' : '';
+  const h = s.x > 0.05 ? 'kanan' : s.x < -0.05 ? 'kiri' : '';
+  return [v, h].filter(Boolean).join(' + ') || 'tengah';
+};
+
+/** Pemilih titik pukul pada bola putih: tepi lingkaran = efek maksimum. */
+function SpinPicker({ spin, onChange }: { spin: Spin; onChange: (s: Spin) => void }) {
+  const R = 0.82;
+  const set = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.type === 'pointermove' && !e.buttons) return;
+    const b = e.currentTarget.getBoundingClientRect();
+    let x = ((e.clientX - b.left) / b.width) * 2 - 1;
+    let y = 1 - ((e.clientY - b.top) / b.height) * 2;
+    const m = Math.hypot(x, y);
+    if (m > R) [x, y] = [(x * R) / m, (y * R) / m];
+    onChange({ x: (x / R) * CONFIG.maxTip, y: (y / R) * CONFIG.maxTip });
+  };
+  const px = (spin.x / CONFIG.maxTip) * R;
+  const py = (spin.y / CONFIG.maxTip) * R;
+  return (
+    <div className="mt-2 flex items-center gap-3">
+      <svg viewBox="-1 -1 2 2" className="size-16 shrink-0 cursor-crosshair touch-none drop-shadow" onPointerDown={set} onPointerMove={set} role="img" aria-label={`Titik pukul bola putih: ${spinName(spin)}`}>
+        <circle r="0.97" fill="#f8fafc" stroke="#64748b" strokeWidth="0.04" />
+        <circle r={R} fill="none" stroke="#cbd5e1" strokeWidth="0.03" strokeDasharray="0.08 0.06" />
+        <line x1={-R} x2={R} stroke="#cbd5e1" strokeWidth="0.03" />
+        <line y1={-R} y2={R} stroke="#cbd5e1" strokeWidth="0.03" />
+        <circle cx={px} cy={-py} r="0.15" fill="#dc2626" stroke="#7f1d1d" strokeWidth="0.03" />
+      </svg>
+      <div className="min-w-0 text-xs">
+        <div className="font-semibold">
+          Efek: {spinName(spin)}
+          {(spin.x || spin.y) !== 0 && (
+            <button type="button" className="ms-2 text-primary underline" onClick={() => onChange({ x: 0, y: 0 })}>
+              tengah
+            </button>
+          )}
+        </div>
+        <div className="text-muted">Atas = putih ikut maju · Bawah = putih mundur · Kiri/kanan = belok saat memantul bantalan. (W/A/S/D)</div>
+      </div>
+    </div>
+  );
+}
+
+const pts = (g: CanvasRenderingContext2D, p: number[][]) => {
   g.beginPath();
-  g.roundRect(0, 0, CW, CH, 22);
+  p.forEach(([x, y], i) => (i ? g.lineTo(M + x, M + y) : g.moveTo(M + x, M + y)));
+  g.closePath();
   g.fill();
-  g.fillStyle = '#15803d';
+};
+
+function draw(g: CanvasRenderingContext2D | null, balls: Ball[], pool: Pool, angle: number | null, ghost: { x: number; y: number } | null, called: number | null, pulling: number, spin: Spin) {
+  if (!g) return;
+  const B = 16; // tebal bantalan di gambar
+  // kayu + titik intan
+  g.fillStyle = '#5b2a0e';
+  g.beginPath();
+  g.roundRect(0, 0, CW, CH, 24);
+  g.fill();
+  g.fillStyle = '#e7c58f';
+  for (let k = 1; k < 8; k++) if (k !== 4) for (const y of [M - B - 9, M + W + B + 9]) g.fillRect(M + (L * k) / 8 - 2, y - 2, 4, 4);
+  for (let k = 1; k < 4; k++) for (const x of [M - B - 9, M + L + B + 9]) g.fillRect(x - 2, M + (W * k) / 4 - 2, 4, 4);
+  // bantalan, kain, mulut lubang
+  g.fillStyle = '#0b5e33';
+  g.fillRect(M - B, M - B, L + 2 * B, W + 2 * B);
+  g.fillStyle = '#12874a';
   g.fillRect(M, M, L, W);
+  for (const [cx, cy, sx, sy] of [[0, 0, 1, 1], [L, 0, -1, 1], [0, W, 1, -1], [L, W, -1, -1]])
+    pts(g, [[cx + sx * CM, cy], [cx + sx * (CM - J), cy - sy * J], [cx - sx * J, cy + sy * (CM - J)], [cx, cy + sy * CM]]);
+  for (const [y, s] of [[0, -1], [W, 1]]) pts(g, [[L / 2 - SM, y], [L / 2 - SM + 6, y + s * 14], [L / 2 + SM - 6, y + s * 14], [L / 2 + SM, y]]);
+  g.strokeStyle = 'rgba(255,255,255,.18)';
+  g.lineWidth = 2;
+  for (const [x1, y1, x2, y2] of CUSHIONS) {
+    g.beginPath();
+    g.moveTo(M + x1, M + y1);
+    g.lineTo(M + x2, M + y2);
+    g.stroke();
+  }
+  g.lineWidth = 1;
+  POCKETS.forEach((p, i) => {
+    g.fillStyle = '#050505';
+    g.beginPath();
+    g.arc(M + p.x, M + p.y, p.cap + 1, 0, Math.PI * 2);
+    g.fill();
+    if (onEight(pool) && angle !== null) {
+      g.strokeStyle = called === i ? '#facc15' : 'rgba(250,204,21,.5)';
+      g.lineWidth = called === i ? 4 : 2;
+      g.beginPath();
+      g.arc(M + p.x, M + p.y, p.cap + 5, 0, Math.PI * 2);
+      g.stroke();
+      g.lineWidth = 1;
+    }
+  });
   // garis kepala & titik kaki
-  g.strokeStyle = 'rgba(255,255,255,.35)';
+  g.strokeStyle = 'rgba(255,255,255,.3)';
   g.setLineDash([6, 6]);
   g.beginPath();
   g.moveTo(M + HEAD_X, M);
@@ -323,20 +445,6 @@ function draw(g: CanvasRenderingContext2D | null, balls: Ball[], pool: Pool, ang
   g.beginPath();
   g.arc(M + (L * 3) / 4, M + W / 2, 3, 0, Math.PI * 2);
   g.fill();
-  POCKETS.forEach((p, i) => {
-    g.fillStyle = '#0a0a0a';
-    g.beginPath();
-    g.arc(M + p.x, M + p.y, p.cap - 4, 0, Math.PI * 2);
-    g.fill();
-    if (onEight(pool) && angle !== null) {
-      g.strokeStyle = called === i ? '#facc15' : 'rgba(250,204,21,.45)';
-      g.lineWidth = called === i ? 4 : 2;
-      g.beginPath();
-      g.arc(M + p.x, M + p.y, p.cap + 2, 0, Math.PI * 2);
-      g.stroke();
-      g.lineWidth = 1;
-    }
-  });
   for (const b of balls) if (!b.in) drawBall(g, b);
   // bola putih di tangan
   if (pool.inHand && ghost) {
@@ -344,53 +452,64 @@ function draw(g: CanvasRenderingContext2D | null, balls: Ball[], pool: Pool, ang
     drawBall(g, { ...balls[0], x: ghost.x, y: ghost.y, in: false });
     g.globalAlpha = 1;
   }
-  // garis bidik sampai bola pertama + arah pantulan pendek
-  if (angle !== null && !balls[0].in) {
-    const cue = balls[0];
-    const hit = aimHit(balls, angle);
-    g.strokeStyle = 'rgba(255,255,255,.8)';
-    g.setLineDash([5, 5]);
+  if (angle === null || balls[0].in) return;
+  // garis bidik sampai bola pertama, arah bola sasaran, dan perkiraan jalur putih (memperhitungkan efek atas/bawah)
+  const cue = balls[0];
+  const hit = aimHit(balls, angle);
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  g.strokeStyle = 'rgba(255,255,255,.85)';
+  g.setLineDash([5, 5]);
+  g.beginPath();
+  g.moveTo(M + cue.x, M + cue.y);
+  g.lineTo(M + hit.x, M + hit.y);
+  g.stroke();
+  g.setLineDash([]);
+  g.beginPath();
+  g.arc(M + hit.x, M + hit.y, BR, 0, Math.PI * 2);
+  g.stroke();
+  if (hit.ball) {
+    const d = Math.hypot(hit.ball.x - hit.x, hit.ball.y - hit.y) || 1;
+    const nx = (hit.ball.x - hit.x) / d;
+    const ny = (hit.ball.y - hit.y) / d;
+    const along = dx * nx + dy * ny;
+    g.strokeStyle = '#facc15';
+    g.lineWidth = 2.5;
     g.beginPath();
-    g.moveTo(M + cue.x, M + cue.y);
-    g.lineTo(M + hit.x, M + hit.y);
+    g.moveTo(M + hit.ball.x, M + hit.ball.y);
+    g.lineTo(M + hit.ball.x + nx * (40 + 90 * along), M + hit.ball.y + ny * (40 + 90 * along));
     g.stroke();
-    g.setLineDash([]);
-    g.beginPath();
-    g.arc(M + hit.x, M + hit.y, BR, 0, Math.PI * 2);
-    g.stroke();
-    if (hit.ball) {
-      const nx = hit.ball.x - hit.x;
-      const ny = hit.ball.y - hit.y;
-      const d = Math.hypot(nx, ny) || 1;
-      g.strokeStyle = '#facc15';
-      g.lineWidth = 2;
+    // putih: sisa tangensial + putaran saat tumbukan (menggelinding ≈ maju, draw = mundur) → (5·vt + 2·s)/7
+    const s = spin.y >= 0 ? 1 + 1.5 * spin.y : 2.5 * spin.y;
+    const px = 5 * (dx - nx * along) + 2 * s * dx;
+    const py = 5 * (dy - ny * along) + 2 * s * dy;
+    const pl = Math.hypot(px, py);
+    if (pl > 0.05) {
+      g.strokeStyle = 'rgba(255,255,255,.55)';
       g.beginPath();
-      g.moveTo(M + hit.ball.x, M + hit.ball.y);
-      g.lineTo(M + hit.ball.x + (nx / d) * 60, M + hit.ball.y + (ny / d) * 60);
+      g.moveTo(M + hit.x, M + hit.y);
+      g.lineTo(M + hit.x + (px / pl) * 55, M + hit.y + (py / pl) * 55);
       g.stroke();
-      // bola putih membelok tegak lurus
-      const tx = Math.cos(angle) - (nx / d) * ((Math.cos(angle) * nx + Math.sin(angle) * ny) / d);
-      const ty = Math.sin(angle) - (ny / d) * ((Math.cos(angle) * nx + Math.sin(angle) * ny) / d);
-      const tl = Math.hypot(tx, ty);
-      if (tl > 0.05) {
-        g.strokeStyle = 'rgba(255,255,255,.5)';
-        g.beginPath();
-        g.moveTo(M + hit.x, M + hit.y);
-        g.lineTo(M + hit.x + (tx / tl) * 40, M + hit.y + (ty / tl) * 40);
-        g.stroke();
-      }
-      g.lineWidth = 1;
     }
-    // tongkat
-    const back = 14 + pulling * 70;
-    g.strokeStyle = '#d6a25b';
-    g.lineWidth = 6;
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(M + cue.x - Math.cos(angle) * back, M + cue.y - Math.sin(angle) * back);
-    g.lineTo(M + cue.x - Math.cos(angle) * (back + 260), M + cue.y - Math.sin(angle) * (back + 260));
-    g.stroke();
     g.lineWidth = 1;
-    g.lineCap = 'butt';
   }
+  // tongkat (bergeser ke samping sesuai efek kiri/kanan)
+  const back = 14 + pulling * 70;
+  const off = (spin.x / CONFIG.maxTip) * BR * 0.6;
+  const ox = M + cue.x - dy * off;
+  const oy = M + cue.y + dx * off;
+  g.strokeStyle = '#d6a25b';
+  g.lineWidth = 6;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(ox - dx * back, oy - dy * back);
+  g.lineTo(ox - dx * (back + 260), oy - dy * (back + 260));
+  g.stroke();
+  g.strokeStyle = '#1e3a8a';
+  g.beginPath();
+  g.moveTo(ox - dx * back, oy - dy * back);
+  g.lineTo(ox - dx * (back + 6), oy - dy * (back + 6));
+  g.stroke();
+  g.lineWidth = 1;
+  g.lineCap = 'butt';
 }

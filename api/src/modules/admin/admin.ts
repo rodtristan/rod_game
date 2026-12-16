@@ -55,6 +55,37 @@ export class AdminService {
     private readonly access: AccessService,
   ) {}
 
+  // ── pencegahan naik pangkat ──
+  // Pengelola yang bukan admin hanya boleh memberi role/menu yang haknya sudah ia punya, dan hanya boleh mengubah
+  // akun / role yang haknya tidak melebihi dirinya (kalau tidak: beri diri role admin, atau reset password admin lalu masuk).
+  private async rolesWithin(me: Access, roleIds: number[]) {
+    if (me.isAdmin || !roleIds.length) return;
+    const rs = await this.db.select({ IsAdmin: roles.IsAdmin }).from(roles).where(inArray(roles.ID, roleIds));
+    if (rs.some((r) => r.IsAdmin)) throw new ForbiddenException('Hanya admin yang boleh memberi / mengubah role admin');
+    const rm = await this.db.select({ MenuID: roleMenus.MenuID }).from(roleMenus).where(inArray(roleMenus.RoleID, roleIds));
+    this.menusWithin(me, rm.map((x) => x.MenuID));
+  }
+  private menusWithin(me: Access, menuIds: number[]) {
+    if (!me.isAdmin && menuIds.some((m) => !me.menuIds.includes(m))) throw new ForbiddenException('Tidak bisa memberi / mengubah hak menu yang tidak Anda miliki');
+  }
+  /** Hak akun target dihitung dari semua role (termasuk nonaktif) & menu tambahan — bisa diaktifkan kembali. */
+  private async userWithin(me: Access, userId: string) {
+    if (me.isAdmin) return;
+    const ur = await this.db.select({ RoleID: userRoles.RoleID }).from(userRoles).where(eq(userRoles.UserID, userId));
+    await this.rolesWithin(
+      me,
+      ur.map((x) => x.RoleID),
+    );
+    const um = await this.db.select({ MenuID: userMenus.MenuID }).from(userMenus).where(eq(userMenus.UserID, userId));
+    this.menusWithin(
+      me,
+      um.map((x) => x.MenuID),
+    );
+  }
+  private adminOnly(me: Access) {
+    if (!me.isAdmin) throw new ForbiddenException('Hanya admin yang boleh mengubah master menu');
+  }
+
   // ── users ──
   async listUsers() {
     const list = await this.db
@@ -69,6 +100,9 @@ export class AdminService {
   async saveUser(me: Access, id: string | null, dto: UserDto) {
     if (dto.IsSuperAdmin !== undefined && !me.isSuperAdmin) throw new ForbiddenException('Hanya super admin yang boleh mengatur super admin');
     if (id === me.id && (dto.IsActive === false || dto.IsSuperAdmin === false)) throw new BadRequestException('Tidak bisa menonaktifkan / menurunkan akun sendiri');
+    if (id) await this.userWithin(me, id);
+    if (dto.RoleIDs) await this.rolesWithin(me, dto.RoleIDs);
+    if (dto.MenuIDs) this.menusWithin(me, dto.MenuIDs);
     return this.db.transaction(async (tx) => {
       let userId = id;
       try {
@@ -119,6 +153,7 @@ export class AdminService {
     const [cur] = await this.db.select({ s: users.IsSuperAdmin }).from(users).where(eq(users.ID, id));
     if (!cur) throw new NotFoundException('User tidak ditemukan');
     if (cur.s && !me.isSuperAdmin) throw new ForbiddenException('Akun super admin hanya bisa dihapus super admin');
+    await this.userWithin(me, id);
     await this.db.delete(users).where(eq(users.ID, id));
     this.access.invalidate(id);
     return { ok: true };
@@ -132,7 +167,10 @@ export class AdminService {
     return list.map((r) => ({ ...r, MenuIDs: rm.filter((x) => x.RoleID === r.ID).map((x) => x.MenuID), UserCount: cnt.find((c) => c.RoleID === r.ID)?.n ?? 0 }));
   }
 
-  async saveRole(id: number | null, dto: RoleDto) {
+  async saveRole(me: Access, id: number | null, dto: RoleDto) {
+    if (!me.isAdmin && dto.IsAdmin) throw new ForbiddenException('Hanya admin yang boleh membuat role admin');
+    if (id) await this.rolesWithin(me, [id]);
+    if (dto.MenuIDs) this.menusWithin(me, dto.MenuIDs);
     const r = await this.db.transaction(async (tx) => {
       let roleId = id;
       const { MenuIDs, ...fields } = dto;
@@ -160,7 +198,8 @@ export class AdminService {
     return r;
   }
 
-  async deleteRole(id: number) {
+  async deleteRole(me: Access, id: number) {
+    await this.rolesWithin(me, [id]);
     await this.db.delete(roles).where(eq(roles.ID, id));
     this.access.invalidate();
     return { ok: true };
@@ -171,7 +210,8 @@ export class AdminService {
     return this.db.select().from(menus).orderBy(asc(menus.SortOrder), asc(menus.ID));
   }
 
-  async saveMenu(id: number | null, dto: MenuDto) {
+  async saveMenu(me: Access, id: number | null, dto: MenuDto) {
+    this.adminOnly(me); // hak akses dicocokkan lewat nama menu → mengganti nama menu = mengambil hak menu lain
     if (id && dto.ParentMenuID === id) throw new BadRequestException('Menu tidak bisa menjadi induk dirinya sendiri');
     try {
       if (!id) {
@@ -192,7 +232,8 @@ export class AdminService {
     }
   }
 
-  async deleteMenu(id: number) {
+  async deleteMenu(me: Access, id: number) {
+    this.adminOnly(me);
     await this.db.update(menus).set({ ParentMenuID: null }).where(eq(menus.ParentMenuID, id));
     await this.db.delete(menus).where(eq(menus.ID, id));
     this.access.invalidate();
@@ -232,14 +273,14 @@ export class RolesController {
   @Get() @Menu('Role', 'Pengguna') list() {
     return this.svc.listRoles();
   }
-  @Post() @Menu('Role') create(@Body() dto: RoleDto) {
-    return this.svc.saveRole(null, dto);
+  @Post() @Menu('Role') create(@CurrentUser() me: Access, @Body() dto: RoleDto) {
+    return this.svc.saveRole(me, null, dto);
   }
-  @Patch(':id') @Menu('Role') update(@Param('id', ParseIntPipe) id: number, @Body() dto: RoleDto) {
-    return this.svc.saveRole(id, dto);
+  @Patch(':id') @Menu('Role') update(@CurrentUser() me: Access, @Param('id', ParseIntPipe) id: number, @Body() dto: RoleDto) {
+    return this.svc.saveRole(me, id, dto);
   }
-  @Delete(':id') @Menu('Role') remove(@Param('id', ParseIntPipe) id: number) {
-    return this.svc.deleteRole(id);
+  @Delete(':id') @Menu('Role') remove(@CurrentUser() me: Access, @Param('id', ParseIntPipe) id: number) {
+    return this.svc.deleteRole(me, id);
   }
 }
 
@@ -252,14 +293,14 @@ export class MenusController {
   @Get('summary') @Menu('Pengguna', 'Role', 'Menu') summary() {
     return this.svc.summary();
   }
-  @Post() @Menu('Menu') create(@Body() dto: MenuDto) {
-    return this.svc.saveMenu(null, dto);
+  @Post() @Menu('Menu') create(@CurrentUser() me: Access, @Body() dto: MenuDto) {
+    return this.svc.saveMenu(me, null, dto);
   }
-  @Patch(':id') @Menu('Menu') update(@Param('id', ParseIntPipe) id: number, @Body() dto: MenuDto) {
-    return this.svc.saveMenu(id, dto);
+  @Patch(':id') @Menu('Menu') update(@CurrentUser() me: Access, @Param('id', ParseIntPipe) id: number, @Body() dto: MenuDto) {
+    return this.svc.saveMenu(me, id, dto);
   }
-  @Delete(':id') @Menu('Menu') remove(@Param('id', ParseIntPipe) id: number) {
-    return this.svc.deleteMenu(id);
+  @Delete(':id') @Menu('Menu') remove(@CurrentUser() me: Access, @Param('id', ParseIntPipe) id: number) {
+    return this.svc.deleteMenu(me, id);
   }
 }
 

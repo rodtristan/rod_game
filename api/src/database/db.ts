@@ -26,7 +26,8 @@ export async function createDb(url = databaseUrl()): Promise<{ db: DB; kind: 'pg
     max: Number(process.env.DB_POOL_MAX || 5),
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
-    ssl: /sslmode=disable|localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false },
+    // DATABASE_CA diisi (sertifikat CA Supabase, PEM) → sertifikat server diverifikasi penuh (anti penyadapan / server palsu)
+    ssl: /sslmode=disable|localhost|127\.0\.0\.1/.test(url) ? undefined : process.env.DATABASE_CA ? { ca: process.env.DATABASE_CA.replace(/\\n/g, '\n'), rejectUnauthorized: true } : { rejectUnauthorized: false },
   });
   return { db: drizzle(pool, { schema }), kind: 'pg', close: () => pool.end() };
 }

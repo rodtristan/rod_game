@@ -1,0 +1,21 @@
+{
+  "name": "rod-game-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "rod_game untuk Android & iOS: cangkang Capacitor yang membuka web rod_game (APP_URL) — satu kode untuk web dan HP",
+  "scripts": {
+    "sync": "cap sync",
+    "android": "cap sync android && cap open android",
+    "ios": "cap sync ios && cap open ios",
+    "assets": "capacitor-assets generate --iconBackgroundColor '#0f172a' --splashBackgroundColor '#0f172a'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "typescript": "^7.0.2"
+  }
+}

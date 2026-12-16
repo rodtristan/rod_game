@@ -27,3 +27,20 @@ Real-time memakai long-poll (`GET /games/rooms/:id?v=N&wait=1`, maks. 25 detik),
 
 - `api`: `npm test` (simulasi bot-vs-bot semua game), `npm run typecheck`, `npm run db:generate` (setelah ubah schema)
 - `web`: `npm run icons` (bangun ulang registri ikon setelah memakai ikon lucide baru), `npm run lint`, `npm run build`
+
+## Aplikasi Android & iOS (folder `mobile/`, Capacitor)
+
+App HP = WebView native yang membuka web rod_game yang sudah di-deploy, jadi semua game, login, dan room online sama persis dengan web, dan setiap update web langsung tampil di app tanpa rilis ulang.
+
+```bash
+cd mobile && npm install
+# Android (butuh Android Studio + JDK 21)
+APP_URL=https://<domain-web-rod_game> npm run android     # buka Android Studio → Build → Generate Signed Bundle (.aab) untuk Play Store
+# iOS (butuh Mac + Xcode)
+APP_URL=https://<domain-web-rod_game> npm run ios         # Xcode → Product → Archive → upload ke App Store Connect
+```
+
+- Ganti `appId` di `mobile/capacitor.config.ts` sebelum rilis pertama (tidak bisa diubah setelah terbit).
+- Ikon & splash: taruh `mobile/assets/icon.png` (1024×1024) lalu `npx @capacitor/assets generate`.
+- Akun toko: Google Play Console ($25 sekali), Apple Developer Program ($99/tahun). Apple bisa menolak app yang hanya "membungkus situs web" (Guideline 4.2), jadi tunjukkan bahwa app berisi permainan interaktif lengkap.
+- Opsional, verifikasi penuh sertifikat database: isi env API `DATABASE_CA` dengan sertifikat CA Supabase (PEM).

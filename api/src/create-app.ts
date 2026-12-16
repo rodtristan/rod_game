@@ -38,6 +38,8 @@ export async function createApp(): Promise<NestFastifyApplication> {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('x-frame-options', 'DENY');
     reply.header('referrer-policy', 'no-referrer');
+    reply.header('strict-transport-security', 'max-age=63072000; includeSubDomains');
+    reply.header('cross-origin-resource-policy', 'same-origin');
     if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'private, no-store');
   });
   fastify.get(`/${API_PREFIX}/health`, async () => ({ success: true, data: { ok: true, at: new Date().toISOString() } }));

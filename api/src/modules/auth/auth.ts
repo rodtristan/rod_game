@@ -8,6 +8,7 @@ import { IsHexColor, IsOptional, IsString, Matches, MaxLength, MinLength, IsEmai
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { type Access, AccessService, CurrentUser, Public } from '../../common/auth';
+import { clearHits, guard, hit } from '../../common/rate-limit';
 import { hashPassword, signJwt, verifyPassword } from '../../common/security';
 import { COOKIE, jwtSecret, TOKEN_DAYS } from '../../config/env';
 import { type DB, DB_TOKEN } from '../../database/db';
@@ -54,12 +55,13 @@ export function buildTree<T extends { ID: number; ParentMenuID: number | null }>
   return roots;
 }
 
-/** Batas percobaan login per IP + username (per instance): 10 gagal / 15 menit. */
-const attempts = new Map<string, { n: number; at: number }>();
+// Batas (di database, berlaku untuk semua instance): login gagal 10 / 15 menit per IP+username dan 50 per IP
+// (menyebar tebakan ke banyak username tetap tertahan); pendaftaran 5 / jam per IP.
 const WINDOW = 15 * 60_000;
-/** Batas pendaftaran akun per IP (per instance): 5 / jam. */
-const signups = new Map<string, { n: number; at: number }>();
 const SIGNUP_WINDOW = 60 * 60_000;
+const TOO_MANY = 'Terlalu banyak percobaan gagal. Coba lagi 15 menit lagi.';
+/** Hash pembanding untuk username yang tidak ada → waktu jawab sama (username tidak bisa ditebak lewat waktu). */
+let dummyHash: Promise<string> | null = null;
 const COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899'];
 
 function setCookie(reply: FastifyReply, token: string | null) {
@@ -76,29 +78,28 @@ export class AuthService {
   ) {}
 
   async login(dto: LoginDto, ip: string) {
-    const key = `${ip}|${dto.username.toLowerCase()}`;
-    const a = attempts.get(key);
-    if (a && Date.now() - a.at < WINDOW && a.n >= 10) throw new HttpException('Terlalu banyak percobaan gagal. Coba lagi 15 menit lagi.', 429);
+    const key = `login:${ip}|${dto.username.trim().toLowerCase()}`.slice(0, 200);
+    await guard(this.db, key, 10, TOO_MANY);
+    await guard(this.db, `login-ip:${ip}`, 50, TOO_MANY);
     const [u] = await this.db
       .select()
       .from(users)
       .where(sql`lower(${users.Username}) = ${dto.username.trim().toLowerCase()}`)
       .limit(1);
-    if (!u || !u.IsActive || !(await verifyPassword(dto.password, u.Password))) {
-      const prev = a && Date.now() - a.at < WINDOW ? a.n : 0;
-      attempts.set(key, { n: prev + 1, at: a && prev ? a.at : Date.now() });
+    const ok = await verifyPassword(dto.password, u?.Password ?? (await (dummyHash ??= hashPassword('tidak-ada-user'))));
+    if (!u || !u.IsActive || !ok) {
+      await hit(this.db, key, WINDOW);
+      await hit(this.db, `login-ip:${ip}`, WINDOW);
       throw new UnauthorizedException('Username atau password salah');
     }
-    attempts.delete(key);
+    await clearHits(this.db, key);
     await this.db.update(users).set({ LastLoginAt: new Date() }).where(eq(users.ID, u.ID));
     return { token: signJwt({ sub: u.ID, tv: u.TokenVersion }, jwtSecret(), TOKEN_DAYS), user: { ID: u.ID, Username: u.Username, Name: u.Name } };
   }
 
   /** Daftar akun baru (role Pemain) lalu langsung masuk. */
   async register(dto: RegisterDto, ip: string) {
-    const s = signups.get(ip);
-    const recent = s && Date.now() - s.at < SIGNUP_WINDOW ? s : null;
-    if (recent && recent.n >= 5) throw new HttpException('Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti.', 429);
+    await guard(this.db, `signup:${ip}`, 5, 'Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti.');
     const username = dto.username.trim();
     const email = dto.email.trim().toLowerCase();
     const [dupUser] = await this.db.select({ ID: users.ID }).from(users).where(sql`lower(${users.Username}) = ${username.toLowerCase()}`).limit(1);
@@ -121,8 +122,7 @@ export class AuthService {
         if ((e.cause?.code ?? e.code) === '23505') throw new ConflictException('Username sudah dipakai');
         throw e;
       });
-    signups.set(ip, { n: (recent?.n ?? 0) + 1, at: recent?.at ?? Date.now() });
-    if (signups.size > 5000) signups.clear();
+    await hit(this.db, `signup:${ip}`, SIGNUP_WINDOW);
     await this.db.update(users).set({ LastLoginAt: new Date() }).where(eq(users.ID, u.ID));
     return { token: signJwt({ sub: u.ID, tv: u.TokenVersion }, jwtSecret(), TOKEN_DAYS), user: { ID: u.ID, Username: u.Username, Name: u.Name } };
   }

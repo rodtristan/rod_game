@@ -23,6 +23,7 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  HttpException,
   Header,
   HttpCode,
   Inject,
@@ -38,6 +39,7 @@ import { IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min } from
 import { and, count, desc, eq, getTableColumns, gt, inArray, max, or, sql } from 'drizzle-orm';
 import { randomInt } from 'node:crypto';
 import { type Access, CurrentUser } from '../../common/auth';
+import { hit } from '../../common/rate-limit';
 import { type DB, DB_TOKEN } from '../../database/db';
 import { roomPlayers, rooms, scores, type SeatRow, users } from '../../database/schema';
 import { ENGINES, SOLO_GAMES } from './engines';
@@ -51,6 +53,25 @@ const WAIT_MS = 25_000;
 // Kolom room tanpa State (JSONB besar) — untuk daftar lobi, hemat egress Supabase.
 const { State: _state, ...ROOM_LIST_COLS } = getTableColumns(rooms);
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Skor tertinggi yang mungkin per game (dari rumus skornya) — skor di atasnya pasti palsu. Tidak ada = batas DTO. */
+export const SCORE_CAP: Record<string, number> = {
+  xoxduel: 1500, // 3 menang × 100 × tingkat 5
+  memori: 3500, // 18 pasang: 18·150 + bonus waktu ≤ 720
+  roda: 0, // tanpa skor
+  ular: 10_000, // 400 petak
+  jalak: 2000,
+  komodo: 100_000,
+  kuis: 150_000, // bertahan hidup: semua soal × 1100
+  ketik: 300, // WPM × akurasi
+  bata: 200_000,
+  tebak: 650,
+  tebaken: 650,
+  sudoku: 4000,
+  permata: 200_000,
+  gelembung: 100_000,
+  biliar: 5400, // tingkat 5 × 1000 + 7 bola lawan × 50
+};
+const jsonSize = (v: unknown) => (v === undefined ? 0 : JSON.stringify(v).length);
 
 class CreateRoomDto {
   @IsIn(Object.keys(ENGINES)) game: string;
@@ -215,6 +236,8 @@ export class GamesService {
 
   async create(acc: Access, dto: CreateRoomDto) {
     this.ensureAllowed(acc, dto.game);
+    if (jsonSize(dto.settings) > 2000) throw new BadRequestException('Pengaturan room terlalu besar');
+    if ((await hit(this.db, `room:${acc.id}`, 10 * 60_000)) > 30) throw new HttpException('Terlalu banyak room dibuat. Coba lagi nanti.', 429);
     const e = this.engine(dto.game);
     const maxPlayers = Math.min(e.maxPlayers, Math.max(e.minPlayers, dto.maxPlayers ?? e.maxPlayers));
     for (let i = 0; i < 5; i++) {
@@ -301,7 +324,7 @@ export class GamesService {
 
   /** Isi aksi divalidasi engine (int(), parseOffer, dst) — di sini hanya bentuknya. */
   async action(acc: Access, id: string, action: Record<string, unknown>) {
-    if (!action || typeof action.type !== 'string' || action.type.length > 30) throw new BadRequestException('Aksi tidak valid');
+    if (!action || typeof action.type !== 'string' || action.type.length > 30 || jsonSize(action) > 2000) throw new BadRequestException('Aksi tidak valid');
     return this.view(
       await this.mutate(id, (r) => {
         if (r.Status !== 'PLAYING') throw new BadRequestException('Permainan tidak sedang berjalan');
@@ -470,6 +493,10 @@ export class GamesService {
   // ── skor & statistik ─────────────────────────────────────────────
   async addScore(acc: Access, dto: ScoreDto) {
     this.ensureAllowed(acc, dto.game);
+    if (dto.score > (SCORE_CAP[dto.game] ?? Infinity)) throw new BadRequestException('Skor tidak masuk akal untuk permainan ini');
+    if (jsonSize(dto.meta) > 1000) throw new BadRequestException('Data tambahan skor terlalu besar');
+    // satu kiriman per game per 5 detik per user (berlaku lintas instance) — cegah banjir skor
+    if ((await hit(this.db, `score:${acc.id}:${dto.game}`, 5000)) > 1) throw new HttpException('Terlalu cepat — tunggu beberapa detik', 429);
     await this.db.insert(scores).values({ UserID: acc.id, GameCode: dto.game, Score: dto.score, Meta: dto.meta ?? null });
     const [best] = await this.db
       .select({ best: max(scores.Score) })

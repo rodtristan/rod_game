@@ -2,26 +2,62 @@
 // biliar.ts — Biliar bola-8: fisika meja 2:1 (6 lubang) + aturan lengkap (break, meja terbuka, kelompok,
 // pelanggaran, bola 8 dengan lubang pilihan) + komputer 5 tingkat. Tanpa tampilan, diuji di api/test/mini.spec.ts.
 // ================================================================
+// Skala: meja 9 kaki (2,54 m) = 800 px → 315 px/m. Model bola: kecepatan v + "kecepatan putar" s (= R·ω mendatar,
+// s = v berarti menggelinding murni) + efek samping ez (= R·ω tegak). Selip v−s dikikis gesekan kain (bola meluncur
+// lalu menggelinding) → bola putih bisa follow / draw / stun seperti meja sungguhan.
 export const CONFIG = {
   L: 800,
   W: 400,
   r: 10,
-  maxSpeed: 1500, // tenaga 100%
+  maxSpeed: 1700, // tenaga 100% ≈ 5,4 m/dtk
+  g: 3090, // 9,81 m/dtk² dalam px
+  muSlide: 0.15, // gesekan luncur bola–kain (sedikit di bawah kain asli agar efek terasa)
+  muRoll: 0.012, // hambatan gulir
+  muSpin: 0.012, // peluruhan efek samping
+  linDamp: 0.12, // hambatan udara/kain sebanding kecepatan (per dtk)
   ballE: 0.95,
-  railE: 0.75,
-  decel: 230, // px/dtk² (gesekan)
-  damp: 0.3, // per dtk
-  stopV: 4,
+  railE: 0.78,
+  railMu: 0.2, // gesekan bantalan (efek samping membelokkan pantulan)
+  railSpin: 0.4, // sisa putaran gulir setelah memantul (bantalan mengenai bola di atas khatulistiwa)
+  stopV: 3,
+  maxTip: 0.5, // titik pukul maks. ½ jari-jari dari pusat (lebih jauh = meleset)
   aimSecs: 30,
 };
 const C = CONFIG;
+/** Geometri lubang: bantalan berhenti CM px dari sudut, mulut tengah selebar 2·SM, rahang sepanjang J. */
+export const CM = 32;
+export const SM = 24;
+export const J = 12;
+/** x,y = pusat jatuh, cap = radius jatuh (pusat bola masuk lingkaran ini → masuk), ax,ay = titik bidik di mulut. */
 export const POCKETS = [
-  { x: 0, y: 0, cap: 24 },
-  { x: C.L / 2, y: -6, cap: 22 },
-  { x: C.L, y: 0, cap: 24 },
-  { x: 0, y: C.W, cap: 24 },
-  { x: C.L / 2, y: C.W + 6, cap: 22 },
-  { x: C.L, y: C.W, cap: 24 },
+  { x: -6, y: -6, cap: 20, ax: 3, ay: 3 },
+  { x: C.L / 2, y: -12, cap: 20, ax: C.L / 2, ay: 2 },
+  { x: C.L + 6, y: -6, cap: 20, ax: C.L - 3, ay: 3 },
+  { x: -6, y: C.W + 6, cap: 20, ax: 3, ay: C.W - 3 },
+  { x: C.L / 2, y: C.W + 12, cap: 20, ax: C.L / 2, ay: C.W - 2 },
+  { x: C.L + 6, y: C.W + 6, cap: 20, ax: C.L - 3, ay: C.W - 3 },
+];
+type Seg = readonly [number, number, number, number];
+/** Bantalan sebagai ruas garis: 6 sisi lurus + rahang miring di tiap mulut lubang (ujung rahang membulat). */
+export const CUSHIONS: Seg[] = [
+  [CM, 0, C.L / 2 - SM, 0],
+  [C.L / 2 + SM, 0, C.L - CM, 0],
+  [CM, C.W, C.L / 2 - SM, C.W],
+  [C.L / 2 + SM, C.W, C.L - CM, C.W],
+  [0, CM, 0, C.W - CM],
+  [C.L, CM, C.L, C.W - CM],
+  [CM, 0, CM - J, -J],
+  [0, CM, -J, CM - J],
+  [C.L - CM, 0, C.L - CM + J, -J],
+  [C.L, CM, C.L + J, CM - J],
+  [CM, C.W, CM - J, C.W + J],
+  [0, C.W - CM, -J, C.W - CM + J],
+  [C.L - CM, C.W, C.L - CM + J, C.W + J],
+  [C.L, C.W - CM, C.L + J, C.W - CM + J],
+  [C.L / 2 - SM, 0, C.L / 2 - SM + 6, -14],
+  [C.L / 2 + SM, 0, C.L / 2 + SM - 6, -14],
+  [C.L / 2 - SM, C.W, C.L / 2 - SM + 6, C.W + 14],
+  [C.L / 2 + SM, C.W, C.L / 2 + SM - 6, C.W + 14],
 ];
 export const POCKET_NAMES = ['kiri atas', 'tengah atas', 'kanan atas', 'kiri bawah', 'tengah bawah', 'kanan bawah'];
 export const HEAD_X = C.L / 4; // garis kepala
@@ -35,7 +71,15 @@ export interface Ball {
   y: number;
   vx: number;
   vy: number;
+  sx?: number; // putaran gulir (px/dtk); tidak ada = 0
+  sy?: number;
+  ez?: number; // efek samping (px/dtk)
   in: boolean;
+}
+/** Efek pukulan: x = kiri(−)/kanan(+), y = bawah/draw(−)/atas/follow(+), dalam satuan jari-jari. */
+export interface Spin {
+  x: number;
+  y: number;
 }
 export interface Events {
   first: number | null; // bola pertama yang dikenai putih
@@ -86,9 +130,69 @@ export function newPool(breaker: 0 | 1 = 0, rnd: () => number = Math.random): Po
   return { balls: rack(rnd), turn: breaker, groups: [null, null], isBreak: true, breaker, inHand: 'kepala', breakChoice: false, winner: null, msg: [] };
 }
 
-export const moving = (balls: readonly Ball[]) => balls.some((b) => !b.in && (b.vx || b.vy));
+export const moving = (balls: readonly Ball[]) => balls.some((b) => !b.in && (b.vx || b.vy || b.sx || b.sy));
 
-/** Satu langkah fisika; dibagi sub-langkah agar perpindahan < setengah jari-jari (bola tidak saling menembus). */
+/** Gesekan kain selama h detik: meluncur (selip v−s berkurang 3,5·μ·g) lalu menggelinding (hambatan gulir). */
+function cloth(b: Ball, h: number) {
+  let sx = b.sx ?? 0;
+  let sy = b.sy ?? 0;
+  const ux = b.vx - sx;
+  const uy = b.vy - sy;
+  const u = Math.hypot(ux, uy);
+  const a = C.muSlide * C.g;
+  if (u > 0) {
+    const k = Math.min(a * h, u / 3.5) / u; // jangan melewati titik menggelinding
+    b.vx -= ux * k;
+    b.vy -= uy * k;
+    sx += 2.5 * ux * k;
+    sy += 2.5 * uy * k;
+  }
+  if (u <= 3.5 * a * h) {
+    const v = Math.hypot(b.vx, b.vy);
+    const f = v ? Math.max(0, v - (C.muRoll * C.g + C.linDamp * v) * h) / v : 0;
+    b.vx *= f;
+    b.vy *= f;
+    [sx, sy] = [b.vx, b.vy];
+  }
+  [b.sx, b.sy] = [sx, sy];
+  const ez = b.ez ?? 0;
+  const d = 2.5 * C.muSpin * C.g * h;
+  b.ez = Math.abs(ez) <= d ? 0 : ez - Math.sign(ez) * d;
+}
+
+/** Benturan dengan satu ruas bantalan. true = memantul. */
+function cushion(b: Ball, [x1, y1, x2, y2]: Seg) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const t = Math.max(0, Math.min(1, ((b.x - x1) * dx + (b.y - y1) * dy) / (dx * dx + dy * dy)));
+  const qx = x1 + dx * t;
+  const qy = y1 + dy * t;
+  const d = Math.hypot(b.x - qx, b.y - qy);
+  if (d >= C.r || d === 0) return false;
+  const nx = (b.x - qx) / d;
+  const ny = (b.y - qy) / d;
+  b.x = qx + nx * C.r;
+  b.y = qy + ny * C.r;
+  const vn = b.vx * nx + b.vy * ny;
+  if (vn >= 0) return false;
+  const tx = -ny;
+  const ty = nx;
+  const vt = b.vx * tx + b.vy * ty;
+  // gesekan bantalan mengurangi selip titik sentuh (vt − ez), dibatasi μ·impuls normal → efek samping membelokkan pantulan
+  const lim = C.railMu * (1 + C.railE) * -vn;
+  const j = Math.max(-lim, Math.min(lim, -(vt - (b.ez ?? 0)) / 3.5));
+  b.ez = (b.ez ?? 0) - 2.5 * j;
+  const vn2 = -C.railE * vn;
+  b.vx = nx * vn2 + tx * (vt + j);
+  b.vy = ny * vn2 + ty * (vt + j);
+  const sn = (b.sx ?? 0) * nx + (b.sy ?? 0) * ny;
+  const st = (b.sx ?? 0) * tx + (b.sy ?? 0) * ty;
+  b.sx = nx * -C.railSpin * sn + tx * st;
+  b.sy = ny * -C.railSpin * sn + ty * st;
+  return true;
+}
+
+/** Satu langkah fisika; dibagi sub-langkah agar perpindahan < setengah jari-jari (bola tidak menembus bola/bantalan). */
 export function physics(balls: Ball[], dt: number, ev: Events) {
   const vmax = Math.max(...balls.map((b) => (b.in ? 0 : Math.hypot(b.vx, b.vy))));
   const n = Math.max(1, Math.ceil((vmax * dt) / (C.r / 2)));
@@ -97,70 +201,70 @@ export function physics(balls: Ball[], dt: number, ev: Events) {
   for (let s = 0; s < n; s++) {
     for (const b of live) {
       if (b.in) continue;
+      cloth(b, h);
       b.x += b.vx * h;
       b.y += b.vy * h;
       const p = POCKETS.findIndex((q) => (q.x - b.x) ** 2 + (q.y - b.y) ** 2 < q.cap ** 2);
       if (p >= 0) {
-        b.in = true;
-        b.vx = b.vy = 0;
+        Object.assign(b, { in: true, vx: 0, vy: 0, sx: 0, sy: 0, ez: 0 });
         ev.pocketed.push({ id: b.id, pocket: p });
         continue;
       }
       let rail = false;
-      if (b.x < C.r) [b.x, b.vx, rail] = [C.r, Math.abs(b.vx) * C.railE, true];
-      if (b.x > C.L - C.r) [b.x, b.vx, rail] = [C.L - C.r, -Math.abs(b.vx) * C.railE, true];
-      if (b.y < C.r) [b.y, b.vy, rail] = [C.r, Math.abs(b.vy) * C.railE, true];
-      if (b.y > C.W - C.r) [b.y, b.vy, rail] = [C.W - C.r, -Math.abs(b.vy) * C.railE, true];
+      for (const sg of CUSHIONS) if (cushion(b, sg)) rail = true;
       if (rail) {
         if (ev.first !== null) ev.railAfter = true;
         if (b.id !== 0) ev.breakRails.add(b.id);
       }
-      if (b.x < -C.r * 4 || b.x > C.L + C.r * 4 || b.y < -C.r * 4 || b.y > C.W + C.r * 4) ev.off = true; // keluar meja
+      if (b.x < -C.r * 4 || b.x > C.L + C.r * 4 || b.y < -C.r * 4 || b.y > C.W + C.r * 4) {
+        ev.off = true; // keluar meja (bola lompat tidak dikembalikan; bola 8 = kalah)
+        Object.assign(b, { in: true, vx: 0, vy: 0, sx: 0, sy: 0, ez: 0 });
+      }
     }
     // beberapa putaran: satu pemisahan bisa mendorong bola ke tetangganya di susunan rapat
     for (let it = 0; it < 4; it++)
-    for (let i = 0; i < live.length; i++)
-      for (let j = i + 1; j < live.length; j++) {
-        const a = live[i];
-        const b = live[j];
-        if (a.in || b.in) continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const d2 = dx * dx + dy * dy;
-        if (d2 >= 4 * C.r * C.r || d2 === 0) continue;
-        const d = Math.sqrt(d2);
-        const nx = dx / d;
-        const ny = dy / d;
-        const push = (2 * C.r - d) / 2;
-        a.x -= nx * push;
-        a.y -= ny * push;
-        b.x += nx * push;
-        b.y += ny * push;
-        const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
-        if (rel <= 0) continue;
-        const imp = ((1 + C.ballE) / 2) * rel; // massa sama, hampir lenting sempurna
-        a.vx -= imp * nx;
-        a.vy -= imp * ny;
-        b.vx += imp * nx;
-        b.vy += imp * ny;
-        if (ev.first === null && (a.id === 0 || b.id === 0)) ev.first = a.id === 0 ? b.id : a.id;
-      }
+      for (let i = 0; i < live.length; i++)
+        for (let j = i + 1; j < live.length; j++) {
+          const a = live[i];
+          const b = live[j];
+          if (a.in || b.in) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= 4 * C.r * C.r || d2 === 0) continue;
+          const d = Math.sqrt(d2);
+          const nx = dx / d;
+          const ny = dy / d;
+          const push = (2 * C.r - d) / 2;
+          a.x -= nx * push;
+          a.y -= ny * push;
+          b.x += nx * push;
+          b.y += ny * push;
+          const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+          if (rel <= 0) continue;
+          // massa sama, hampir lenting: kecepatan normal bertukar, putaran tetap (bola licin) → follow/draw muncul sesudahnya
+          const imp = ((1 + C.ballE) / 2) * rel;
+          a.vx -= imp * nx;
+          a.vy -= imp * ny;
+          b.vx += imp * nx;
+          b.vy += imp * ny;
+          if (ev.first === null && (a.id === 0 || b.id === 0)) ev.first = a.id === 0 ? b.id : a.id;
+        }
   }
-  for (const b of live) {
-    const v = Math.hypot(b.vx, b.vy);
-    if (!v) continue;
-    const nv = Math.max(0, v - (C.decel + C.damp * v) * dt);
-    if (nv < C.stopV) b.vx = b.vy = 0;
-    else [b.vx, b.vy] = [(b.vx / v) * nv, (b.vy / v) * nv];
-  }
+  for (const b of live)
+    if (!b.in && Math.hypot(b.vx, b.vy) < C.stopV && Math.hypot(b.sx ?? 0, b.sy ?? 0) < C.stopV) Object.assign(b, { vx: 0, vy: 0, sx: 0, sy: 0, ez: 0 });
 }
 
-/** Pukul bola putih: sudut (radian) & tenaga 0–1. */
-export function strike(balls: Ball[], angle: number, power: number) {
+/** Pukul bola putih: sudut (radian), tenaga 0–1, efek (titik pukul, dibatasi lingkaran maxTip). */
+export function strike(balls: Ball[], angle: number, power: number, spin: Spin = { x: 0, y: 0 }) {
   const cue = balls[0];
   const v = Math.max(0.02, Math.min(1, power)) * C.maxSpeed;
-  cue.vx = Math.cos(angle) * v;
-  cue.vy = Math.sin(angle) * v;
+  const m = Math.hypot(spin.x, spin.y);
+  const k = m > C.maxTip ? C.maxTip / m : 1;
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  // impuls di titik (x,y) dari pusat: putaran ω = 5·v·offset / 2R → s = 2,5·y·v searah pukulan, ez = −2,5·x·v
+  Object.assign(cue, { vx: dx * v, vy: dy * v, sx: dx * 2.5 * spin.y * k * v, sy: dy * 2.5 * spin.y * k * v, ez: -2.5 * spin.x * k * v });
 }
 /** Simulasikan sampai semua bola berhenti (dipakai komputer & tes). */
 export function settle(balls: Ball[], ev: Events = newEvents(), maxSecs = 30) {
@@ -184,13 +288,13 @@ function respot(balls: Ball[], id: number) {
   const b = balls.find((x) => x.id === id)!;
   let x = FOOT.x;
   while (balls.some((o) => o !== b && !o.in && (o.x - x) ** 2 + (o.y - FOOT.y) ** 2 < (2 * C.r) ** 2) && x < C.L - C.r) x += 1;
-  Object.assign(b, { in: false, x, y: FOOT.y, vx: 0, vy: 0 });
+  Object.assign(b, { in: false, x, y: FOOT.y, vx: 0, vy: 0, sx: 0, sy: 0, ez: 0 });
 }
 function spotCue(balls: Ball[], p: Pool) {
   const cue = balls[0];
   let y = C.W / 2;
   for (let k = 0; !canPlace({ ...p, balls, inHand: 'kepala' }, HEAD_X / 2, y) && k < 40; k++) y += (k % 2 ? 1 : -1) * k * C.r;
-  Object.assign(cue, { in: false, x: HEAD_X / 2, y, vx: 0, vy: 0 });
+  Object.assign(cue, { in: false, x: HEAD_X / 2, y, vx: 0, vy: 0, sx: 0, sy: 0, ez: 0 });
 }
 
 /**
@@ -280,6 +384,7 @@ export interface Shot {
   angle: number;
   power: number;
   called: number | null;
+  spin?: Spin;
 }
 const clear = (balls: Ball[], ax: number, ay: number, bx: number, by: number, skip: number[]) =>
   balls.every((o) => {
@@ -299,8 +404,8 @@ function candidates(p: Pool, cueX: number, cueY: number) {
   const out: (Shot & { score: number; target: number })[] = [];
   for (const t of targets)
     POCKETS.forEach((pk, pi) => {
-      const dx = pk.x - t.x;
-      const dy = pk.y - t.y;
+      const dx = pk.ax - t.x;
+      const dy = pk.ay - t.y;
       const dist = Math.hypot(dx, dy);
       const gx = t.x - (dx / dist) * 2 * C.r;
       const gy = t.y - (dy / dist) * 2 * C.r;
@@ -309,8 +414,12 @@ function candidates(p: Pool, cueX: number, cueY: number) {
       const ad = Math.hypot(ax, ay);
       const cut = Math.acos(Math.max(-1, Math.min(1, (ax * dx + ay * dy) / (ad * dist))));
       if (cut > (75 * Math.PI) / 180) return;
-      if (!clear(p.balls, cueX, cueY, gx, gy, [0, t.id]) || !clear(p.balls, t.x, t.y, pk.x, pk.y, [0, t.id])) return;
-      const power = Math.min(1, 0.25 + (ad + dist * 1.6) / 1400 / Math.max(0.3, Math.cos(cut)));
+      if ((pi === 1 || pi === 4) && Math.abs(dy) < dist * 0.45) return; // lubang tengah hanya bisa dimasuki dari sudut curam
+      if (!clear(p.balls, cueX, cueY, gx, gy, [0, t.id]) || !clear(p.balls, t.x, t.y, pk.ax, pk.ay, [0, t.id])) return;
+      // tenaga dari fisika: bola sasaran harus sampai lubang (menggelinding 5/7 kecepatan awal), putih harus sampai bola sasaran
+      const a = C.muRoll * C.g + C.linDamp * 200;
+      const vHit = (1.4 * Math.sqrt(2 * a * dist) + 90) / (0.975 * Math.max(0.3, Math.cos(cut)));
+      const power = Math.min(1, (1.4 * Math.sqrt(vHit ** 2 + 2 * a * ad) + 40) / C.maxSpeed);
       out.push({ angle: Math.atan2(ay, ax), power, called: t.id === 8 ? pi : null, score: Math.cos(cut) ** 2 * 1000 - ad * 0.3 - dist * 0.5, target: t.id });
     });
   return out.sort((a, b) => b.score - a.score);
@@ -339,17 +448,22 @@ export function botShot(p: Pool, level: number, rnd: () => number = Math.random)
     const apex = p.balls.find((b) => b.id !== 0 && Math.abs(b.y - FOOT.y) < 1 && Math.abs(b.x - FOOT.x) < 1) ?? p.balls[1];
     return { angle: Math.atan2(apex.y - cue.y, apex.x - cue.x) + (gauss() * e.ang * Math.PI) / 180, power: 1 - rnd() * e.pow, called: null };
   }
-  let list = candidates(p, cue.x, cue.y);
+  let list: Shot[] = candidates(p, cue.x, cue.y);
   if (e.look && list.length) {
     // uji kandidat terbaik dengan fisika sungguhan, utamakan yang benar-benar masuk tanpa pelanggaran
-    const tried = list.slice(0, e.look).map((s) => {
-      const balls = p.balls.map((b) => ({ ...b }));
-      strike(balls, s.angle, s.power);
-      const ev = settle(balls, newEvents(), 12);
-      const res = judge(p, balls, ev, s.called);
-      const ok = res.winner === p.turn ? 3 : res.turn === p.turn && !res.inHand ? 2 : res.winner === null && !res.inHand ? 1 : 0;
-      return { s, ok };
-    });
+    // tingkat 4+ juga mencoba tenaga lain & efek follow/draw agar putih tidak ikut masuk
+    const variants: [number, number][] = level >= 4 ? [[1, 0], [1.35, 0], [1, 0.3], [1, -0.3]] : [[1, 0], [1.35, 0]];
+    const tried = list.slice(0, e.look).flatMap((c) =>
+      variants.map(([pw, sp]) => {
+        const s: Shot = { angle: c.angle, power: Math.min(1, c.power * pw), called: c.called, spin: { x: 0, y: sp } };
+        const balls = p.balls.map((b) => ({ ...b }));
+        strike(balls, s.angle, s.power, s.spin);
+        const ev = settle(balls, newEvents(), 12);
+        const res = judge(p, balls, ev, s.called);
+        const ok = res.winner === p.turn ? 3 : res.turn === p.turn && !res.inHand ? 2 : res.winner === null && !res.inHand ? 1 : 0;
+        return { s, ok };
+      }),
+    );
     list = tried.sort((a, b) => b.ok - a.ok).map((x) => x.s);
   }
   let shot: Shot;
@@ -361,7 +475,7 @@ export function botShot(p: Pool, level: number, rnd: () => number = Math.random)
     const t = legal.sort((a, b) => Math.hypot(a.x - cue.x, a.y - cue.y) - Math.hypot(b.x - cue.x, b.y - cue.y))[0] ?? p.balls.find((b) => !b.in && b.id)!;
     shot = { angle: Math.atan2(t.y - cue.y, t.x - cue.x), power: 0.45, called: t.id === 8 ? 0 : null };
   }
-  return { angle: shot.angle + (gauss() * e.ang * Math.PI) / 180, power: Math.max(0.05, Math.min(1, shot.power * (1 + gauss() * e.pow))), called: shot.called };
+  return { angle: shot.angle + (gauss() * e.ang * Math.PI) / 180, power: Math.max(0.05, Math.min(1, shot.power * (1 + gauss() * e.pow))), called: shot.called, spin: shot.spin };
 }
 
 /** Titik bidik: bola pertama yang akan dikena dari bola putih pada sudut ini (untuk garis bidik). */

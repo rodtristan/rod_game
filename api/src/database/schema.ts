@@ -189,3 +189,10 @@ export const scores = gameSchema.table(
   },
   (t) => [index('Scores_GameCode_Score_idx').on(t.GameCode, t.Score), index('Scores_UserID_idx').on(t.UserID)],
 );
+
+/** Penghitung batas percobaan (login, daftar, skor) — di database agar berlaku lintas instance serverless. */
+export const rateLimits = authSchema.table('RateLimits', {
+  Key: varchar('Key', { length: 200 }).primaryKey(),
+  N: integer('N').notNull().default(0),
+  ResetAt: timestamp('ResetAt', { withTimezone: true }).notNull(),
+});

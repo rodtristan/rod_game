@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">rod_game</string>
+    <string name="title_activity_main">rod_game</string>
+    <string name="package_name">com.rodgame.app</string>
+    <string name="custom_url_scheme">com.rodgame.app</string>
+</resources>

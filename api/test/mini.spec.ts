@@ -613,6 +613,59 @@ describe('Biliar 8', () => {
     }
   });
 
+  const one = (id: number, x: number, y: number): BL.Ball => ({ id, x, y, vx: 0, vy: 0, in: false });
+  it('efek atas/bawah: follow maju, draw mundur, tanpa efek ikut sedikit (bola menggelinding)', () => {
+    const after = (spin: number) => {
+      const bs = [one(0, 200, 200), one(1, 400, 200)];
+      BL.strike(bs, 0, 0.4, { x: 0, y: spin });
+      for (let k = 0; k < 180; k++) BL.physics(bs, 1 / 120, BL.newEvents());
+      return bs[0].x;
+    };
+    expect(after(-0.5)).toBeLessThan(360); // draw: kembali ke arah pemukul
+    expect(after(0)).toBeGreaterThan(385);
+    expect(after(0.5)).toBeGreaterThan(after(0));
+  });
+  it('efek samping membelokkan pantulan bantalan; tanpa efek lurus', () => {
+    const vx = (side: number) => {
+      const bs = [one(0, 200, 300)];
+      BL.strike(bs, -Math.PI / 2, 0.4, { x: side, y: 0 });
+      while (bs[0].vy <= 0) BL.physics(bs, 1 / 120, BL.newEvents());
+      return bs[0].vx;
+    };
+    expect(vx(0.5)).toBeGreaterThan(50); // efek kanan → memantul ke kanan
+    expect(vx(-0.5)).toBeLessThan(-50);
+    expect(Math.abs(vx(0))).toBeLessThan(1);
+  });
+  it('lubang: masuk lewat mulut, ujung rahang memantulkan', () => {
+    const go = (x: number, y: number, a: number) => {
+      const bs = [one(0, x, y)];
+      BL.strike(bs, a, 0.3);
+      return BL.settle(bs).pocketed.map((p) => p.pocket);
+    };
+    expect(go(300, 10, Math.PI)).toEqual([0]); // menyusuri bantalan ke sudut
+    expect(go(400, 200, -Math.PI / 2)).toEqual([1]); // lurus ke lubang tengah
+    expect(go(200, 200, Math.atan2(-197, -197))).toEqual([0]);
+    expect(go(400 + BL.SM, 200, -Math.PI / 2)).toEqual([]); // kena ujung rahang → keluar
+    expect(go(650, 60, Math.atan2(-50, -250))).toEqual([]); // terlalu landai untuk lubang tengah
+  });
+  it('tenaga: 20% pelan, 100% bisa beberapa kali pantul; selalu berhenti', () => {
+    const run = (pw: number) => {
+      const bs = [one(0, 100, 200)];
+      BL.strike(bs, 0.001, pw);
+      let d = 0;
+      let t = 0;
+      for (; BL.moving(bs) && t < 30; t += 1 / 120) {
+        const [x, y] = [bs[0].x, bs[0].y];
+        BL.physics(bs, 1 / 120, BL.newEvents());
+        d += Math.hypot(bs[0].x - x, bs[0].y - y);
+      }
+      expect(BL.moving(bs)).toBe(false);
+      return d;
+    };
+    expect(run(0.2)).toBeLessThan(800);
+    expect(run(1)).toBeGreaterThan(2000);
+  });
+
   const pool = (over: Partial<BL.Pool> = {}) => ({ ...BL.newPool(0, seeded(1)), isBreak: false, inHand: null, ...over }) as BL.Pool;
   const ev = (over: Partial<BL.Events> = {}) => ({ ...BL.newEvents(), ...over }) as BL.Events;
   const sink = (p: BL.Pool, ...ids: number[]) => p.balls.map((b) => (ids.includes(b.id) ? { ...b, in: true } : b));

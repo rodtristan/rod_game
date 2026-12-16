@@ -322,7 +322,8 @@ export const GUIDES: Record<string, Guide> = {
     goal: 'Masukkan semua bola kelompokmu (solid 1–7 atau belang 9–15), lalu masukkan bola 8 ke lubang yang kamu pilih.',
     steps: [
       ['Break', 'Bola putih diletakkan di belakang garis kepala. Break sah = ada bola masuk atau minimal 4 bola menyentuh bantalan; jika tidak, lawan memilih lanjut atau susun ulang.'],
-      ['Membidik', 'Gerakkan mouse/jari untuk membidik, atur Tenaga lalu tekan Pukul (atau tarik mundur lalu lepas). Garis bantu menunjukkan arah bola sasaran.'],
+      ['Membidik', 'Gerakkan mouse/jari untuk membidik, rapikan dengan tombol ‹ › (atau ←/→), atur Tenaga lalu tekan Pukul (atau tarik mundur lalu lepas). Garis kuning = arah bola sasaran, garis putih tipis = perkiraan jalur bola putih.'],
+      ['Efek (spin)', 'Ketuk bola putih kecil di panel untuk memilih titik pukul: atas = putih ikut maju setelah menabrak, bawah = putih mundur, kiri/kanan = putih berbelok saat memantul bantalan.'],
       ['Meja terbuka', 'Kelompok ditentukan oleh bola pertama yang masuk secara sah setelah break.'],
       ['Pelanggaran', 'Putih masuk, tidak kena bola, kena bola lawan/8 lebih dulu, tak ada bola menyentuh bantalan, atau waktu bidik 30 dtk habis → lawan bebas meletakkan bola putih.'],
       ['Bola 8', 'Setelah kelompokmu habis, pilih lubang (klik lubangnya) lalu masukkan bola 8 ke sana. Bola 8 masuk lebih awal, ke lubang lain, atau bersama pelanggaran = kalah.'],
