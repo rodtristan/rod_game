@@ -2,7 +2,7 @@
 // ================================================================
 // fx.tsx — Efek Juragan Nusantara (semua di browser, server tidak terbebani):
 //   • tema peta (es, hutan, kota, hujan): partikel cuaca + warna papan
-//   • skin dadu per pemain (klasik, sakura, berlian, kupu): lemparan dadu besar memantul ±2 dtk, lalu efek skin:
+//   • skin dadu per pemain (klasik, sakura, berlian, kupu): dua dadu 3D dilempar dengan fisika (dice3d.ts), lalu efek skin:
 //     sakura = pusaran kelopak + 4 pilar cahaya pink · berlian = percikan berlian saat mendarat ·
 //     kupu (eksklusif) = sakura + pilar + kupu-kupu terbang mengelilingi papan + kilau
 //   • bunyi dadu (WebAudio, tanpa file) + suara angka ("Double dua belas!") lewat speechSynthesis bahasa Indonesia
@@ -69,9 +69,12 @@ export function clack(vol = 0.5, at = 0) {
   o.start(t);
   o.stop(t + 0.1);
 }
-/** Dadu dikocok di tangan lalu dilempar: rentetan ketukan + pantulan yang makin pelan. */
-function tossSound(land: number[]) {
+/** Dadu dikocok di tangan sebelum dilempar. */
+const shakeSound = () => {
   for (let i = 0; i < 7; i++) clack(0.18, i * 0.045 + Math.random() * 0.02);
+};
+/** Pantulan yang makin pelan (dadu CSS cadangan). */
+function tossSound(land: number[]) {
   land.forEach((ms, i) => {
     clack(0.6 / (i + 1), ms / 1000);
     clack(0.4 / (i + 1), ms / 1000 + 0.03);
@@ -146,32 +149,57 @@ function Cube({ value, size, skin, k }: { value: number; size: number; skin: (ty
   );
 }
 
-/** Dadu besar dilempar ke tengah papan, memantul 4 kali, lalu angka + "DOUBLE!" muncul. Pasang dengan key = rollSeq. */
+/** Dua dadu 3D dilempar ke papan dengan fisika (dice3d.ts), lalu angka + "DOUBLE!" muncul. Pasang dengan key = rollSeq.
+ *  Tanpa WebGL → dadu CSS lama yang memantul 4 kali. */
 export function DiceToss({ dice, skin, onLand }: { dice: [number, number]; skin: string; onLand: () => void }) {
   const sk = skinOf(skin);
   const [landed, setLanded] = useState(false);
+  const [css, setCss] = useState(false);
+  const cv = useRef<HTMLCanvasElement>(null);
   const land = useRef(onLand);
   useEffect(() => {
     land.current = onLand;
   });
   useEffect(() => {
-    tossSound(LAND);
-    const t = setTimeout(() => {
+    let dead = false;
+    let stage: { dispose: () => void } | null = null;
+    let t = 0;
+    const done = () => {
+      if (dead) return;
       setLanded(true);
       land.current();
-    }, TOSS_MS);
-    return () => clearTimeout(t);
-  }, []);
+    };
+    shakeSound();
+    import('./dice3d')
+      .then(({ playDice }) => {
+        if (!dead && cv.current) stage = playDice(cv.current, dice, sk.id, (v) => clack(0.1 + v * 0.6), done);
+      })
+      .catch(() => {
+        if (dead) return;
+        setCss(true);
+        tossSound(LAND);
+        t = window.setTimeout(done, TOSS_MS);
+      });
+    return () => {
+      dead = true;
+      stage?.dispose();
+      clearTimeout(t);
+    };
+  }, [dice, sk.id]);
   const double = dice[0] === dice[1];
   return (
     <div className="dice-toss-wrap pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-6" aria-live="polite">
-      <div className="flex gap-6 sm:gap-10">
-        {dice.map((v, k) => (
-          <Cube key={k} k={k} value={v} size={72} skin={sk} />
-        ))}
-      </div>
+      {css ? (
+        <div className="flex gap-6 sm:gap-10">
+          {dice.map((v, k) => (
+            <Cube key={k} k={k} value={v} size={72} skin={sk} />
+          ))}
+        </div>
+      ) : (
+        <canvas ref={cv} aria-hidden className="absolute inset-0 size-full" />
+      )}
       {landed && (
-        <div className="animate-pop text-center font-black leading-none text-white drop-shadow-[0_3px_0_rgba(0,0,0,.5)]">
+        <div className={cx('animate-pop text-center font-black leading-none text-white drop-shadow-[0_3px_0_rgba(0,0,0,.5)]', !css && 'absolute inset-x-0 top-[12%]')}>
           {double && <div className="mb-1 bg-gradient-to-r from-yellow-200 via-pink-300 to-yellow-200 bg-clip-text text-3xl text-transparent sm:text-4xl">DOUBLE!</div>}
           <div className="text-5xl [-webkit-text-stroke:2px_rgba(0,0,0,.35)] sm:text-6xl">{dice[0] + dice[1]}</div>
           <span className="sr-only">{diceWords(dice[0], dice[1])}</span>

@@ -737,3 +737,16 @@ describe('Biliar 8', () => {
     expect(BL.judge(p, p.balls, ev({ first: 12, railAfter: true }), 2).inHand).toBe('bebas'); // wajib kena 8 dulu
   });
 });
+
+describe('Dadu fisika (Juragan Nusantara)', () => {
+  it('selalu berakhir rata, diam, dan menunjukkan angka dari server', async () => {
+    const DP = await import('../../web/src/components/games/monopoly/dice-physics');
+    for (let s = 1; s <= 120; s++) {
+      const target: [number, number] = [1 + (s % 6), 1 + ((s * 5) % 6)];
+      const th = DP.throwDice(target, s * 7919, s % 3 ? 4.5 : 2.2);
+      expect([DP.topValue(th, 0), DP.topValue(th, 1)]).toEqual(target);
+      expect(th.dur).toBeLessThan(2.6);
+      expect(th.hits.length).toBeGreaterThan(0);
+    }
+  });
+});

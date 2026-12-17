@@ -823,7 +823,7 @@ html[data-embed] .lx-chrome {
   animation: dice-shadow 1.9s linear both;
 }
 .dice-toss-wrap {
-  animation: dice-out 3.4s linear both;
+  animation: dice-out 4.2s linear both;
 }
 @media (prefers-reduced-motion: reduce) {
   .dice-toss,

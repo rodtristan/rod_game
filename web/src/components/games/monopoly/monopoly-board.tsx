@@ -145,7 +145,7 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
   }
   useEffect(() => {
     if (!toss) return;
-    const t = setTimeout(() => setToss(null), 3400);
+    const t = setTimeout(() => setToss(null), 4200);
     return () => clearTimeout(t);
   }, [toss]);
   const landed = () => {

@@ -143,9 +143,10 @@ Engine { code, name, settings(input), init(seats, settings), act(state, seat, ac
   - pilihan ini juga disimpan di localStorage perangkat dan dikirim otomatis saat masuk room;
   - skin yang ada: `klasik`, `sakura` (pusaran kelopak + 4 pilar cahaya pink), `berlian` (percikan berlian saat mendarat), dan `kupu` (Kupu Sakura);
   - `kupu` **eksklusif super admin**: dicek di `games.ts` (`action`) dan diuji di `api/test/security-db.spec.ts`.
-- **Lemparan dadu**:
-  - dadu besar memantul 4 kali selama kira-kira 1,9 detik;
-  - bunyi kocok dan pantulan dibuat dengan WebAudio, tanpa file audio;
+- **Lemparan dadu** (`dice-physics.ts` + `dice3d.ts`):
+  - dua dadu 3D (three.js, lapisan transparan di semua mode tampilan) dilempar dengan fisika benda tegar: pantul, gesek, saling senggol, lalu diam (±1,2–2,5 detik). Hasil tetap dari server: mesh dadu diputar 90°/180° agar muka atas = angka server (diuji di `api/test/mini.spec.ts`);
+  - lintasan 60 fps diinterpolasi tiap frame layar, jadi halus di layar 60/90/120 Hz. Tanpa WebGL kembali ke dadu CSS lama;
+  - bunyi kocok dan pantulan dibuat dengan WebAudio, tanpa file audio. Bunyi pantulan mengikuti benturan fisika;
   - angka diucapkan, misalnya "Double dua belas!!", lewat `speechSynthesis` (id-ID bila tersedia). Tombol 🔊 mematikannya.
 - **Aksi**: semua aksi ada di pop-up di papan (bisa diciutkan, terbuka sendiri saat giliranmu). Panel samping hanya berisi pemain, Asetku dan Log.
 
