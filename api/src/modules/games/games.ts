@@ -330,6 +330,7 @@ export class GamesService {
         if (r.Status !== 'PLAYING') throw new BadRequestException('Permainan tidak sedang berjalan');
         const seat = r.Seats.findIndex((s) => s.userId === acc.id);
         if (seat < 0) throw new ForbiddenException('Kamu bukan pemain di room ini');
+        if (action.type === 'dice' && action.skin === 'kupu' && !acc.isSuperAdmin) throw new ForbiddenException('Dadu Kupu Sakura eksklusif');
         const state = r.State as object;
         this.engine(r.GameCode).act(state, seat, { ...action, type: action.type as string });
         const patch = this.settle(r, state);

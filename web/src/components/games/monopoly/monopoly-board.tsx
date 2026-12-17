@@ -1,6 +1,7 @@
 'use client';
 // ================================================================
-// monopoly-board.tsx — Juragan Nusantara: papan 3D (scene.ts) + panel: pemain, aksi sesuai fase, aset, tukar, log
+// monopoly-board.tsx — Juragan Nusantara: papan 3D (scene.ts) / 2D / isometrik + pop-up aksi di papan + panel: pemain, aset, log
+// Efek dadu, tema peta, skin dadu & suara angka: fx.tsx.
 // ================================================================
 // Fase server: turn (lempar / kelola / akhiri) · buy · auction · trade · debt · over. Tombol hanya aktif untuk aktor fase;
 // server tetap memvalidasi semua aksi (aturan di api/src/modules/games/engines/monopoly.ts).
@@ -11,8 +12,10 @@ import { fmtMoney, moneyRate, type Currency } from '@/lib/format';
 import { useMeta } from '@/lib/use-meta';
 import type { BoardProps } from '../board-props';
 import { useStoredValue } from '@/lib/hooks';
+import { useSession } from '@/lib/session';
 import { beep, Dice, Log } from '../common';
 import { Board2D } from './board-2d';
+import { DiceToss, diceWords, FxCanvas, SKINS, skinOf, Skyline, speak, THEMES } from './fx';
 import { BoardScene, type SceneState, type Tile } from './scene';
 
 interface Offer {
@@ -21,7 +24,7 @@ interface Offer {
   cards: number;
 }
 interface MState extends SceneState {
-  players: (SceneState['players'][number] & { cash: number; cards: string[]; jailTurns: number; isBot: boolean })[];
+  players: (SceneState['players'][number] & { cash: number; cards: string[]; jailTurns: number; isBot: boolean; dice?: string })[];
   phase: 'turn' | 'buy' | 'auction' | 'trade' | 'debt' | 'over';
   rolled: boolean;
   again: boolean;
@@ -32,7 +35,7 @@ interface MState extends SceneState {
   bank: { houses: number; hotels: number };
   pot: number;
   round: number;
-  settings: { maxRounds: number; jackpot: boolean; salary: number; auction: boolean; currency?: Currency };
+  settings: { maxRounds: number; jackpot: boolean; salary: number; auction: boolean; currency?: Currency; map?: string };
   log: { seq: number; t: string }[];
   winner: number | null;
   worth: number[];
@@ -43,6 +46,8 @@ interface Meta {
 }
 
 const TOKEN_NAMES = ['Bidak', 'Topi', 'Mobil', 'Berlian', 'Cincin', 'Bola'];
+const VIEWS = { '3d': ['3D', 'box'], '2d': ['2D', 'square'], iso: ['Iso', 'layers'] } as const;
+const NEXT_VIEW: Record<string, keyof typeof VIEWS> = { '3d': '2d', '2d': 'iso', iso: '3d' };
 const PHASE_LABEL: Record<MState['phase'], string> = { turn: '', buy: 'memutuskan beli', auction: 'menawar di lelang', trade: 'menjawab tawaran tukar', debt: 'mengumpulkan uang untuk utang', over: '' };
 
 export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
@@ -58,12 +63,18 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
   const [card, setCard] = useState<MState['card']>(null);
   const [trading, setTrading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [tab, setTab] = useState<'aksi' | 'aset' | 'log'>('aksi');
+  const [tab, setTab] = useState<'aset' | 'log'>('aset');
   const [follow, setFollow] = useState(false);
   const lastCard = useRef(s.card?.seq ?? 0);
-  // 2D = papan CSS ringan (tanpa WebGL); pilihan disimpan per perangkat
+  // 2D / iso = papan CSS ringan (tanpa WebGL); pilihan disimpan per perangkat
   const [mode, setMode] = useStoredValue('rodgame.monopoly.view', '3d');
-  const flat = mode === '2d';
+  const flat = mode === '2d' || mode === 'iso';
+  const theme = THEMES[s.settings.map ?? ''] ? s.settings.map! : 'klasik';
+  const isSuper = !!useSession().me?.permissions.isSuperAdmin;
+  const [skin, setSkin] = useStoredValue('rodgame.monopoly.dice', 'klasik');
+  const [voice, setVoice] = useStoredValue('rodgame.monopoly.voice', '1');
+  const [skinOpen, setSkinOpen] = useState(false);
+  const [panel, setPanel] = useState(true);
 
   // scene 3D dibuat sekali setelah data papan ada (mode 2D: tidak ada WebGL sama sekali)
   useEffect(() => {
@@ -122,15 +133,50 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
     }
   };
 
-  const board = meta?.board ?? [];
+  // lemparan dadu: setiap rollSeq baru → dadu besar memantul + efek skin pelempar + suara angka saat mendarat
+  const [seenRoll, setSeenRoll] = useState(s.rollSeq);
+  const [toss, setToss] = useState<{ seq: number; dice: [number, number]; skin: string } | null>(null);
+  const [burst, setBurst] = useState<{ seq: number; skin: string; phase: 'roll' | 'land' } | null>(null);
+  if (seenRoll !== s.rollSeq) {
+    setSeenRoll(s.rollSeq);
+    const sk = skinOf(s.players[s.turn]?.dice).id;
+    setToss({ seq: s.rollSeq, dice: [s.dice[0], s.dice[1]], skin: sk });
+    setBurst({ seq: s.rollSeq, skin: sk, phase: 'roll' });
+  }
+  useEffect(() => {
+    if (!toss) return;
+    const t = setTimeout(() => setToss(null), 3400);
+    return () => clearTimeout(t);
+  }, [toss]);
+  const landed = () => {
+    if (!toss) return;
+    setBurst({ seq: toss.seq, skin: toss.skin, phase: 'land' });
+    if (voice === '1') speak(diceWords(toss.dice[0], toss.dice[1]));
+  };
+  // pop-up aksi terbuka sendiri saat giliranku
+  const [wasMy, setWasMy] = useState(myAct);
+  if (wasMy !== myAct) {
+    setWasMy(myAct);
+    if (myAct) setPanel(true);
+  }
+  // skin dadu pilihan (disimpan per perangkat) dikirim ke server agar pemain lain melihat efeknya
   const p = s.players[me];
+  const serverSkin = p?.dice ?? 'klasik';
+  const skinSent = useRef<string | null>(null);
+  const live = !!p && !p.out && s.phase !== 'over';
+  useEffect(() => {
+    if (!live || serverSkin === skin || skinSent.current === skin) return;
+    skinSent.current = skin;
+    act('dice', { skin }).catch(() => setSkin('klasik'));
+  }, [live, serverSkin, skin, act, setSkin]);
+  const board = meta?.board ?? [];
   const tileName = (i: number) => board[i]?.name ?? `Petak ${i}`;
   const who = actor != null ? s.players[actor] : undefined;
   const last = s.log.at(-1);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      <div className="flex min-h-[62vh] flex-1 flex-col lg:min-h-0">
+    <div className="flex min-h-0 flex-1 flex-col lg:flex-row landscape:max-lg:flex-row">
+      <div className="flex min-h-[62vh] flex-1 flex-col lg:min-h-0 landscape:max-lg:min-h-[calc(100dvh-3rem)]">
       {/* status: siapa yang harus bertindak sekarang + kejadian terbaru (sebelumnya hanya terlihat di log kecil) */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 bg-slate-950 px-3 py-2 text-sm text-white" aria-live="polite">
         {s.phase === 'over' || !who ? (
@@ -147,13 +193,46 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
           </span>
         )}
       </div>
-      <div className="relative min-h-0 flex-1 bg-gradient-to-b from-slate-900 to-emerald-950">
-        {flat ? meta && <Board2D board={meta.board} groups={meta.groups} s={s} fmt={(v) => fmtMoney(cur, v, true)} onTile={setTileInfo} /> : <div ref={host} className="absolute inset-0" />}
+      <div className="relative min-h-0 flex-1 overflow-hidden" style={{ background: THEMES[theme].bg }}>
+        {theme === 'kota' && <Skyline />}
+        {flat ? meta && <Board2D board={meta.board} groups={meta.groups} s={s} fmt={(v) => fmtMoney(cur, v, true)} onTile={setTileInfo} iso={mode === 'iso'} theme={theme} /> : <div ref={host} className="absolute inset-0" />}
+        <FxCanvas theme={theme} burst={burst} />
+        {toss && <DiceToss key={toss.seq} dice={toss.dice} skin={toss.skin} onLand={landed} />}
         {!meta && <div className="absolute inset-0 flex items-center justify-center text-white/70">Menyiapkan papan…</div>}
-        <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-          <Button size="xs" variant="solid" color="neutral" icon={flat ? 'box' : 'square'} onClick={() => setMode(flat ? '3d' : '2d')} title="Ganti tampilan papan">
-            {flat ? '3D' : '2D'}
+        <div className="absolute left-2 top-2 z-40 flex flex-wrap gap-1.5">
+          <Button size="xs" variant="solid" color="neutral" icon={VIEWS[NEXT_VIEW[mode] ?? '2d'][1]} onClick={() => setMode(NEXT_VIEW[mode] ?? '2d')} title="Ganti tampilan papan: 3D → 2D → Isometrik">
+            {VIEWS[NEXT_VIEW[mode] ?? '2d'][0]}
           </Button>
+          <div className="relative">
+            <Button size="xs" variant="soft" color="neutral" icon="dices" onClick={() => setSkinOpen((o) => !o)} aria-expanded={skinOpen}>
+              {skinOf(skin).name}
+            </Button>
+            {skinOpen && (
+              <div className="absolute left-0 top-full z-50 mt-1 w-64 rounded-xl bg-default p-1.5 shadow-2xl ring-1 ring-default">
+                {SKINS.filter((k) => !k.exclusive || isSuper).map((k) => (
+                  <button
+                    key={k.id}
+                    type="button"
+                    onClick={() => {
+                      setSkin(k.id);
+                      setSkinOpen(false);
+                    }}
+                    className={cx('flex w-full items-center gap-2 rounded-lg p-2 text-left hover:bg-elevated', skin === k.id && 'bg-primary/10 ring-1 ring-primary')}
+                  >
+                    <span className="size-7 shrink-0 rounded-md shadow-inner ring-1 ring-black/10" style={{ background: k.face }} />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-highlighted">
+                        {k.name}
+                        {k.exclusive && <span className="ms-1 rounded bg-pink-500 px-1 text-[10px] text-white">EKSKLUSIF</span>}
+                      </span>
+                      <span className="block text-xs text-muted">{k.desc}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <Button size="xs" variant="soft" color="neutral" icon={voice === '1' ? 'volume-2' : 'volume-x'} onClick={() => setVoice(voice === '1' ? '0' : '1')} title="Suara angka dadu" aria-label={voice === '1' ? 'Matikan suara angka dadu' : 'Nyalakan suara angka dadu'} />
           {!flat && (
             <>
               <Button size="xs" variant="soft" color="neutral" icon="refresh-cw" onClick={() => sceneRef.current?.resetView()}>Kamera</Button>
@@ -167,10 +246,28 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
           <span className="rounded bg-black/40 px-2 py-0.5">🏠 {s.bank.houses} · 🏨 {s.bank.hotels} di bank</span>
           {s.settings.jackpot && <span className="rounded bg-black/40 px-2 py-0.5">🅿️ Jackpot {fmtMoney(s.settings.currency, s.pot)}</span>}
         </div>
-        <div className="absolute bottom-2 left-2 flex items-center gap-2 rounded-xl bg-black/40 p-2 backdrop-blur">
-          <Dice value={s.dice[0]} seq={s.rollSeq} size={34} />
-          <Dice value={s.dice[1]} seq={s.rollSeq} size={34} />
-          <span className="px-1 text-lg font-bold text-white">{s.dice[0] + s.dice[1]}</span>
+        <div className="absolute left-2 top-11 z-30 flex items-center gap-1.5 rounded-xl bg-black/40 p-1.5 backdrop-blur">
+          <Dice value={s.dice[0]} seq={s.rollSeq} size={24} />
+          <Dice value={s.dice[1]} seq={s.rollSeq} size={24} />
+          <span className="px-1 text-base font-bold text-white">{s.dice[0] + s.dice[1]}</span>
+        </div>
+        {/* pop-up aksi di papan (beli, lelang, tukar, utang, lempar dadu, akhiri giliran) */}
+        <div className="absolute inset-x-2 bottom-2 z-40 sm:inset-x-auto sm:right-2 sm:w-[25rem]">
+          <div className={cx('overflow-hidden rounded-2xl bg-default/95 shadow-2xl ring-1 backdrop-blur', myAct ? 'ring-2 ring-primary' : 'ring-default')}>
+            <button type="button" onClick={() => setPanel((o) => !o)} aria-expanded={panel} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-sm font-semibold text-highlighted">
+              <span className="flex items-center gap-1.5">
+                <Icon name="gamepad-2" className="size-4" />
+                {myAct ? 'Giliranmu — pilih aksi' : 'Aksi'}
+                {myAct && <span className="size-2 animate-pulse rounded-full bg-primary" />}
+              </span>
+              <Icon name="chevron-down" className={cx('size-4 transition', panel && 'rotate-180')} />
+            </button>
+            {panel && (
+              <div className="max-h-[45vh] overflow-y-auto border-t border-default p-3 landscape:max-lg:max-h-[55vh]">
+                <Actions s={s} me={me} board={board} groups={meta?.groups ?? {}} busy={busy} send={send} onTrade={() => setTrading(true)} onAssets={() => setTab('aset')} tileName={tileName} />
+              </div>
+            )}
+          </div>
         </div>
         {card && (
           <button onClick={() => setCard(null)} className="absolute inset-0 flex items-center justify-center bg-black/30">
@@ -185,7 +282,7 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
       </div>
 
       {/* panel */}
-      <aside className="flex w-full shrink-0 flex-col border-default bg-default lg:w-[24rem] lg:border-s">
+      <aside className="flex w-full shrink-0 flex-col border-default bg-default lg:w-[24rem] lg:border-s landscape:max-lg:w-64 landscape:max-lg:overflow-y-auto landscape:max-lg:border-s">
         <ul className="grid grid-cols-2 gap-1.5 border-b border-default p-2 sm:grid-cols-3 lg:grid-cols-2">
           {s.players.map((pl, i) => (
             <li key={i} className={cx('relative flex items-center gap-2 rounded-lg p-2', i === actor && s.phase !== 'over' ? 'bg-primary/10 ring-2 ring-primary' : 'ring-1 ring-default', pl.out && 'opacity-40')}>
@@ -218,22 +315,15 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
             value={tab}
             onChange={setTab}
             items={[
-              { value: 'aksi', label: 'Aksi', icon: 'gamepad-2', badge: myAct ? '●' : undefined },
               { value: 'aset', label: 'Asetku', icon: 'building-2' },
               { value: 'log', label: 'Log', icon: 'history' },
             ]}
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
-          {tab === 'aksi' && <Actions s={s} me={me} board={board} groups={meta?.groups ?? {}} busy={busy} send={send} onTrade={() => setTrading(true)} onAssets={() => setTab('aset')} tileName={tileName} />}
           {tab === 'aset' && p && <Assets s={s} me={me} board={board} groups={meta?.groups ?? {}} send={send} busy={busy} />}
           {tab === 'log' && <Log items={s.log} className="max-h-[60vh]" />}
         </div>
-        {tab === 'aksi' && (
-          <div className="border-t border-default p-2">
-            <Log items={s.log.slice(-6)} className="max-h-36" />
-          </div>
-        )}
       </aside>
 
       {tileInfo !== null && meta && <TileModal tile={board[tileInfo]} s={s} groups={meta.groups} onClose={() => setTileInfo(null)} />}

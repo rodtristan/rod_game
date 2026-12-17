@@ -94,3 +94,20 @@ describe('skor permainan solo', () => {
     await expect(games.addScore(p, { game: 'sudoku', score: 3000 })).resolves.toEqual({ best: 3000 }); // game lain tidak terpengaruh
   });
 });
+
+describe('room permainan', () => {
+  it('dadu Kupu Sakura hanya untuk super admin', async () => {
+    const room = async (a: Awaited<ReturnType<typeof acc>>) => {
+      const { room: r } = (await games.create(a, { game: 'monopoly' })) as { room: { ID: string } };
+      await games.addBot(a, r.ID);
+      await games.start(a, r.ID);
+      return r.ID;
+    };
+    const p = await acc('pemain');
+    const pid = await room(p);
+    await expect(games.action(p, pid, { type: 'dice', skin: 'kupu' })).rejects.toThrow(/eksklusif/);
+    await expect(games.action(p, pid, { type: 'dice', skin: 'sakura' })).resolves.toBeTruthy();
+    const su = await acc('admin');
+    await expect(games.action(su, await room(su), { type: 'dice', skin: 'kupu' })).resolves.toBeTruthy();
+  });
+});

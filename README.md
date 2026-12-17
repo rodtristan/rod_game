@@ -5,6 +5,7 @@ Portal game internal: Juragan Nusantara (papan bisnis 3D), Ludo, Ular Tangga, Em
 | Folder | Isi |
 | --- | --- |
 | `api/` | NestJS 12 + Fastify + Drizzle (Postgres; lokal PGlite). Mesin game server-authoritative di `src/modules/games/engines`. |
+| `docs/` | [HANDOVER.md](docs/HANDOVER.md): dokumen serah terima lengkap (arsitektur, deploy, fitur, batasan). |
 | `web/` | Next.js 16 (semua halaman statis) + Tailwind 4. three.js hanya dimuat di halaman Juragan Nusantara; board lain memakai CSS 3D. |
 
 ## Jalankan lokal

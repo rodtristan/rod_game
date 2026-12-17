@@ -26,7 +26,13 @@ export const GUIDES: Record<string, Guide> = {
       ['Kartu & petak khusus', 'Peluang / Dana Umum memberi kejutan. Pajak dibayar ke bank. Lewat START = terima gaji.'],
       ['Uang menipis?', 'Jual bangunan atau gadaikan properti di Asetku. Tidak bisa membayar = bangkrut & keluar.'],
     ],
-    tips: ['Klik petak di papan untuk melihat harga & sewa.', 'Tawarkan tukar properti ke pemain lain untuk melengkapi warna.'],
+    tips: [
+      'Klik petak di papan untuk melihat harga & sewa.',
+      'Tawarkan tukar properti ke pemain lain untuk melengkapi warna.',
+      'Semua tombol aksi ada di pop-up di papan (ketuk judulnya untuk menyembunyikan). Panel samping: Asetku & Log.',
+      'Tombol tampilan berganti 3D → 2D → Isometrik. Tombol 🎲 memilih skin dadu (Sakura, Berlian, …) — pemain lain ikut melihat efeknya.',
+      'Tema peta (Es, Hutan, Kota, Hujan) dipilih saat membuat room. Tombol 🔊 menyalakan/mematikan suara angka dadu.',
+    ],
   },
   ludo: {
     title: 'Ludo',
@@ -115,6 +121,8 @@ export const GUIDES: Record<string, Guide> = {
       ['En passant', 'Pion lawan maju 2 petak dan mendarat di samping pionmu → langsung di langkah berikutnya kamu boleh memakannya seolah ia maju 1 petak.'],
       ['Promosi', 'Pion yang mencapai baris terakhir berubah jadi Ratu, Benteng, Gajah, atau Kuda (pilih).'],
       ['Remis', 'Pat (tidak ada langkah sah tapi tidak diskak), posisi sama 3 kali, 50 langkah tanpa makan / gerak pion, materi tidak cukup, atau tawaran remis diterima.'],
+      ['Jam catur', 'Bila room memakai batas waktu, jam pihak yang jalan terus berkurang (+ tambahan detik tiap melangkah). Waktu habis = kalah, kecuali lawan tinggal raja / satu kuda / satu gajah (remis).'],
+      ['Mode turnamen', 'Seri 3/5/7 game: warna bertukar tiap game, menang = 1 poin, remis = ½. Juara = poin terbanyak; seri berhenti begitu skor tak terkejar. Tekan "Game berikutnya" setelah satu game selesai.'],
     ],
     tips: [
       'Langkah yang membuat rajamu sendiri diskak tidak sah — papan hanya menyalakan langkah yang sah.',

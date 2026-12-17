@@ -153,6 +153,8 @@ interface MPlayer {
   /** Naik setiap pion berpindah; direct = pindah langsung (penjara / mundur), bukan melangkah petak demi petak. */
   moveSeq: number;
   direct: boolean;
+  /** skin dadu pilihan pemain (tampilan saja) */
+  dice?: string;
 }
 interface Offer {
   cash: number;
@@ -179,7 +181,7 @@ export interface MState {
   bank: { houses: number; hotels: number };
   pot: number;
   round: number;
-  settings: { startCash: number; salary: number; maxRounds: number; auction: boolean; jackpot: boolean; currency?: Currency; level?: number };
+  settings: { startCash: number; salary: number; maxRounds: number; auction: boolean; jackpot: boolean; currency?: Currency; level?: number; map?: string };
   log: { seq: number; t: string }[];
   seq: number;
   winner: number | null;
@@ -188,6 +190,9 @@ export interface MState {
 // Semua uang di state dalam satuan dolar; IDR hanya tampilan (1 USD = Rp18.000), jadi aturan tetap sama.
 export type Currency = 'USD' | 'IDR';
 export const IDR_PER_USD = 18000;
+/** Tema peta & skin dadu — hanya tampilan. 'kupu' eksklusif super admin (dicek di games.ts). */
+export const MAPS = ['klasik', 'es', 'hutan', 'kota', 'hujan'];
+export const DICE_SKINS = ['klasik', 'sakura', 'berlian', 'kupu'];
 export const money = (s: { settings: { currency?: Currency } }, v = 0) =>
   s.settings.currency === 'IDR' ? `Rp${(v * IDR_PER_USD).toLocaleString('id-ID')}` : `$${v.toLocaleString('en-US')}`;
 const cardText = (s: MState, t: string) => t.replace(/Rp(\d+)/g, (_, n: string) => money(s, Number(n)));
@@ -581,6 +586,9 @@ function act(s: MState, seat: number, a: Action) {
   const myTurn = s.turn === seat;
   const tile = Number(a.tile);
   switch (a.type) {
+    case 'dice':
+      p.dice = DICE_SKINS.includes(a.skin as string) ? (a.skin as string) : fail('Skin dadu tidak dikenal');
+      return;
     case 'roll':
       if (!myTurn || s.phase !== 'turn') fail('Bukan saatnya melempar dadu');
       if (s.rolled && !s.again) fail('Kamu sudah melempar dadu');
@@ -830,6 +838,7 @@ export const monopoly: Engine<MState> = {
     auction: i?.auction !== false,
     jackpot: i?.jackpot === true,
     currency: i?.currency === 'IDR' ? 'IDR' : 'USD',
+    map: MAPS.includes(i?.map as string) ? (i?.map as string) : 'klasik',
     level: levelOf(i),
   }),
   init(seats, st) {

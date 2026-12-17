@@ -1,5 +1,5 @@
 // Catur: aturan FIDE (rokade, en passant, promosi, skakmat, pat, remis) + bot vs bot selesai.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { catur, legalMoves, sq, type CState } from '../src/modules/games/engines/catur';
 import type { Seat } from '../src/modules/games/engines/types';
 
@@ -22,7 +22,7 @@ describe('catur', () => {
     expect(legalMoves(s)).toHaveLength(20);
     expect(sq(idx('e4'))).toBe('e4');
   });
-  it('skakmat cepat (fool’s mate) → Hitam menang', () => {
+  it('skakmat cepat (foolâ€™s mate) â†’ Hitam menang', () => {
     const s = game();
     mv(s, 'f2', 'f3');
     mv(s, 'e7', 'e5');
@@ -73,7 +73,7 @@ describe('catur', () => {
     mv(s, 'b7', 'b8', 'n');
     expect(s.b[idx('b8')]).toBe('N');
   });
-  it('pat, materi tidak cukup, 50 langkah, tiga kali posisi sama → remis', () => {
+  it('pat, materi tidak cukup, 50 langkah, tiga kali posisi sama â†’ remis', () => {
     let s = game();
     setup(s, { a8: 'k', b6: 'Q', h1: 'K' });
     mv(s, 'b6', 'c7'); // Hitam tidak punya langkah, tidak diskak
@@ -85,7 +85,7 @@ describe('catur', () => {
     expect(s.draw).toBeNull();
     s.turn = 1;
     setup(s, { e1: 'K', e8: 'k', a5: 'B', b6: 'n' }, 0);
-    mv(s, 'a5', 'b6'); // gajah memakan kuda → K+B vs K
+    mv(s, 'a5', 'b6'); // gajah memakan kuda â†’ K+B vs K
     expect(s.draw).toContain('Materi');
     s = game();
     for (let k = 0; k < 2; k++) {
@@ -121,4 +121,59 @@ describe('catur', () => {
       }
     }
   }, 60_000);
+
+  describe('jam & turnamen', () => {
+    afterEach(() => vi.useRealTimers());
+    const fool = (s: CState) => { mv(s, 'f2', 'f3'); mv(s, 'e7', 'e5'); mv(s, 'g2', 'g4'); mv(s, 'd8', 'h4'); };
+
+    it('jam berkurang per langkah + tambahan detik; waktu habis â†’ bot sistem menjatuhkan bendera', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(0);
+      const s = catur.init(seats(false), catur.settings({ clock: 1, inc: 2 }));
+      expect(s.clock).toEqual([60_000, 60_000]);
+      vi.setSystemTime(10_000);
+      mv(s, 'e2', 'e4');
+      expect(s.clock![0]).toBe(52_000);
+      expect(catur.bot(s, seats(false))).toBeNull();
+      expect(() => catur.act(s, 0, { type: 'flag' })).toThrow();
+      vi.setSystemTime(10_000 + 60_000);
+      const flag = catur.bot(s, seats(false))!;
+      expect(flag).toEqual({ seat: 1, action: { type: 'flag' } });
+      catur.act(s, flag.seat, flag.action);
+      expect(s.winner).toBe(0);
+      expect(catur.result(s)).toEqual({ over: true, winner: 0 });
+    });
+
+    it('waktu habis tapi lawan hanya punya raja â†’ remis', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(0);
+      const s = catur.init(seats(false), catur.settings({ clock: 1 }));
+      setup(s, { e1: 'K', e8: 'k', d7: 'Q' }, 0);
+      vi.setSystemTime(61_000);
+      catur.act(s, 1, { type: 'flag' });
+      expect(s.draw).toBeTruthy();
+    });
+
+    it('seri 3 game: warna bertukar, skor dihitung, selesai saat tak terkejar', () => {
+      const s = catur.init(seats(false), catur.settings({ games: 3 }));
+      fool(s); // kursi 1 (Hitam) menang
+      expect(catur.result(s).over).toBe(false);
+      expect(s.match.score).toEqual([0, 2]);
+      expect(() => mv(s, 'e2', 'e4')).toThrow();
+      catur.act(s, 0, { type: 'next' });
+      expect(s.white).toBe(1);
+      expect(s.players[0].name).toBe('P1');
+      expect(() => catur.act(s, 0, { type: 'move', from: idx('e2'), to: idx('e4') })).toThrow(); // kursi 0 kini Hitam
+      catur.act(s, 1, { type: 'move', from: idx('e2'), to: idx('e4') });
+      catur.resign(s, 0);
+      expect(catur.result(s)).toEqual({ over: true, winner: 1 });
+    });
+
+    it('bot vs bot melanjutkan game berikutnya sendiri', () => {
+      const s = catur.init(seats(true), catur.settings({ games: 3 }));
+      fool(s);
+      expect(catur.bot(s, seats(true))?.action.type).toBe('next');
+      expect(catur.bot(s, seats(false))).toBeNull();
+    });
+  });
 });

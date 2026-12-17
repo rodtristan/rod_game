@@ -72,4 +72,13 @@ describe('engine permainan (bot vs bot)', () => {
     const u = monopoly.init(seats(2), monopoly.settings({}));
     expect(u.log[0].t).toContain('$1,500');
   });
+
+  it('Juragan: tema peta & skin dadu divalidasi, skin dipilih kapan saja', () => {
+    expect(monopoly.settings({ map: 'es' }).map).toBe('es');
+    expect(monopoly.settings({ map: 'mars' }).map).toBe('klasik');
+    const s = monopoly.init(seats(2), monopoly.settings({}));
+    monopoly.act(s, 1, { type: 'dice', skin: 'sakura' });
+    expect(s.players[1].dice).toBe('sakura');
+    expect(() => monopoly.act(s, 1, { type: 'dice', skin: '<script>' })).toThrow();
+  });
 });

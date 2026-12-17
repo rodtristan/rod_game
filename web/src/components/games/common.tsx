@@ -8,10 +8,10 @@ import type { Seat } from '@/api';
 import { useStoredValue } from '@/lib/hooks';
 
 // titik dadu per muka (koordinat 3×3)
-const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+export const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 // rotasi kubus agar muka n menghadap depan
-const FACE_ROT: Record<number, [number, number]> = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
-const FACES: [number, string][] = [
+export const FACE_ROT: Record<number, [number, number]> = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+export const FACES: [number, string][] = [
   [1, 'translateZ(var(--h))'],
   [6, 'rotateY(180deg) translateZ(var(--h))'],
   [2, 'rotateY(90deg) translateZ(var(--h))'],
@@ -214,20 +214,33 @@ export function useFullscreen() {
     };
   }, [full]);
   const toggle = () => {
+    // HP: kunci layar ke landscape saat layar penuh (Android/Chrome; iOS tidak mendukung → petunjuk "putar HP")
+    const orient = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
     if (full) {
+      orient?.unlock?.();
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
       return setFull(false);
     }
     setFull(true);
-    void document.documentElement.requestFullscreen?.().catch(() => {}); // seluruh halaman → toast & dialog tetap tampil
+    void document.documentElement
+      .requestFullscreen?.() // seluruh halaman → toast & dialog tetap tampil
+      .then(() => (matchMedia('(pointer: coarse)').matches ? orient?.lock?.('landscape') : undefined))
+      .catch(() => {});
   };
   return { full, toggle, className: full ? 'fixed inset-0 z-[45] overflow-y-auto bg-default' : '' };
 }
 
 export function FullscreenButton({ full, toggle }: { full: boolean; toggle: () => void }) {
   return (
-    <Button size="xs" variant="ghost" color="neutral" icon={full ? 'minimize' : 'maximize'} onClick={toggle} aria-label={full ? 'Keluar layar penuh' : 'Layar penuh'} title={full ? 'Keluar layar penuh (Esc)' : 'Layar penuh'}>
-      <span className="hidden sm:inline">{full ? 'Keluar layar penuh' : 'Layar penuh'}</span>
-    </Button>
+    <>
+      <Button size="xs" variant="ghost" color="neutral" icon={full ? 'minimize' : 'maximize'} onClick={toggle} aria-label={full ? 'Keluar layar penuh' : 'Layar penuh'} title={full ? 'Keluar layar penuh (Esc)' : 'Layar penuh'}>
+        <span className="hidden sm:inline">{full ? 'Keluar layar penuh' : 'Layar penuh'}</span>
+      </Button>
+      {full && (
+        <span className="pointer-events-none fixed inset-x-0 bottom-3 z-[60] mx-auto hidden w-fit items-center gap-2 rounded-full bg-black/75 px-4 py-2 text-sm font-semibold text-white shadow-lg portrait:max-md:flex">
+          <span className="animate-[spin_2s_ease-in-out_infinite] inline-block">📱</span> Putar HP ke mode landscape untuk tampilan terbaik
+        </span>
+      )}
+    </>
   );
 }

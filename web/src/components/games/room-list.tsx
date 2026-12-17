@@ -98,6 +98,14 @@ export function RoomList({ game }: { game?: string }) {
   );
 }
 
+export const MAP_THEMES = [
+  ['klasik', 'Klasik — papan kayu'],
+  ['es', 'Es — salju turun'],
+  ['hutan', 'Hutan — daun berguguran'],
+  ['kota', 'Pemandangan Kota — gedung bercahaya'],
+  ['hujan', 'Hujan — rintik & kilat'],
+] as const;
+
 export const BOT_LEVELS = [
   ['Mudah', 'sering salah langkah'],
   ['Sedang', 'kadang salah langkah'],
@@ -111,7 +119,8 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
   const toast = useToast();
   const [name, setName] = useState(`Room ${me?.user.Name ?? ''}`.trim());
   const [maxPlayers, setMax] = useState(game.maxPlayers);
-  const [s, setS] = useState({ startCash: 1500, salary: 200, maxRounds: 0, auction: true, jackpot: false, currency: 'USD' as Currency });
+  const [s, setS] = useState({ startCash: 1500, salary: 200, maxRounds: 0, auction: true, jackpot: false, currency: 'USD' as Currency, map: 'klasik' });
+  const [chess, setChess] = useState({ clock: 0, inc: 0, games: 1 });
   const [target, setTarget] = useState(500);
   const [level, setLevel] = useState(2);
   const [busy, setBusy] = useState(false);
@@ -119,7 +128,7 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
     e.preventDefault();
     setBusy(true);
     try {
-      const extra = game.code === 'monopoly' ? s : game.code === 'kilat' ? { target } : {};
+      const extra = game.code === 'monopoly' ? s : game.code === 'kilat' ? { target } : game.code === 'catur' ? chess : {};
       const v = await request<RoomView>('post', 'games/rooms', { game: game.code, name, maxPlayers, settings: { ...extra, level } });
       onCreated(v.room.ID);
     } catch (err) {
@@ -173,6 +182,11 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
         )}
         {game.code === 'monopoly' && (
           <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Tema peta" hint="Efek cuaca & suasana di papan" className="sm:col-span-2">
+              <Select value={s.map} onChange={(e) => setS({ ...s, map: e.target.value })}>
+                {MAP_THEMES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+              </Select>
+            </Field>
             <Field label="Mata uang" hint="Kurs tetap: $1 = Rp18.000. Semua harga ikut menyesuaikan." className="sm:col-span-2">
               <Select value={s.currency} onChange={(e) => setS({ ...s, currency: e.target.value as Currency })}>
                 <option value="USD">Dolar AS ($)</option>
@@ -198,6 +212,25 @@ function CreateRoom({ game, onClose, onCreated }: { game: GameInfo; onClose: () 
               <Checkbox label="Lelang properti yang ditolak" checked={s.auction} onChange={(e) => setS({ ...s, auction: e.target.checked })} />
               <Checkbox label="Jackpot Parkir Bebas (pajak & denda)" checked={s.jackpot} onChange={(e) => setS({ ...s, jackpot: e.target.checked })} />
             </div>
+          </div>
+        )}
+        {game.code === 'catur' && (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Jam catur" hint="Waktu habis = kalah">
+              <Select value={chess.clock} onChange={(e) => setChess({ ...chess, clock: Number(e.target.value) })}>
+                {[0, 1, 3, 5, 10, 15, 30].map((n) => <option key={n} value={n}>{n ? `${n} menit${n <= 2 ? ' (Bullet)' : n <= 5 ? ' (Blitz)' : n <= 15 ? ' (Rapid)' : ' (Klasik)'}` : 'Tanpa batas waktu'}</option>)}
+              </Select>
+            </Field>
+            <Field label="Tambahan per langkah">
+              <Select value={chess.inc} disabled={!chess.clock} onChange={(e) => setChess({ ...chess, inc: Number(e.target.value) })}>
+                {[0, 2, 5, 10].map((n) => <option key={n} value={n}>{n ? `+${n} detik` : 'Tidak ada'}</option>)}
+              </Select>
+            </Field>
+            <Field label="Mode turnamen" hint="Warna bergantian tiap game">
+              <Select value={chess.games} onChange={(e) => setChess({ ...chess, games: Number(e.target.value) })}>
+                {[1, 3, 5, 7].map((n) => <option key={n} value={n}>{n === 1 ? 'Satu game' : `Seri ${n} game (best of ${n})`}</option>)}
+              </Select>
+            </Field>
           </div>
         )}
         <p className="text-xs text-muted">Setelah room dibuat, bagikan kode / tautannya. Kursi kosong bisa diisi bot.</p>

@@ -6,6 +6,9 @@
 // sama, aturan 50 langkah, materi tidak cukup, tawaran remis, menyerah.
 // Papan: b[r * 8 + c], r = 0 baris 8 (Hitam) … r = 7 baris 1 (Putih). Bidak: KQRBNP Putih, kqrbnp Hitam, '' kosong.
 // Bot: negamax alfa-beta (kedalaman = tingkat 1–3) + nilai materi & posisi.
+// Jam catur (opsional): menit per pemain + tambahan detik per langkah; waktu habis → kalah (remis bila lawan tak
+// punya materi untuk skakmat). Turnamen: seri 1/3/5/7 game, warna bergantian, juara = poin terbanyak (menang 1, remis ½).
+// Warna internal (players, turn, winner, captured, offer) = 0 Putih / 1 Hitam; kursi yang memegang Putih = s.white.
 // ================================================================
 import { any, blunder, fail, int, levelOf, type Engine, type Seat } from './types';
 
@@ -37,6 +40,16 @@ export interface CState extends Pos {
   reason: string | null;
   log: { seq: number; t: string }[];
   seq: number;
+  /** kursi yang memegang Putih pada game ini */
+  white: number;
+  /** sisa waktu ms per warna; null = tanpa jam */
+  clock: [number, number] | null;
+  clockAt: number;
+  inc: number;
+  /** seri turnamen: skor ×2 per kursi (menang 2, remis 1) */
+  match: { games: number; minutes: number; score: [number, number]; results: string[] };
+  /** kursi yang menyerah (seluruh seri) */
+  forfeit: number | null;
 }
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
@@ -221,6 +234,13 @@ const COLOR = ['Putih', 'Hitam'];
 
 /** Jalankan langkah sah pada state permainan + cek akhir permainan. */
 function play(s: CState, m: CMove) {
+  if (s.clock) {
+    const now = Date.now();
+    s.clock[s.turn] -= now - s.clockAt;
+    if (s.clock[s.turn] <= 0) return flag(s);
+    s.clock[s.turn] += s.inc;
+    s.clockAt = now;
+  }
   const notation = san(s, m);
   const pc = s.b[m.from].toLowerCase();
   const n = apply(s, m);
@@ -238,11 +258,7 @@ function play(s: CState, m: CMove) {
   log(s, `${s.players[mover].name} (${COLOR[mover]}): ${notation}${n.taken ? ` — memakan ${NAMES[n.taken.toLowerCase()]}` : ''}${m.promo ? ` — promosi jadi ${NAMES[m.promo]}` : ''}`);
   const moves = legalMoves(s);
   if (!moves.length) {
-    if (s.check) {
-      s.winner = mover;
-      s.reason = 'Skakmat';
-      return log(s, `♚ SKAKMAT! ${s.players[mover].name} (${COLOR[mover]}) menang.`);
-    }
+    if (s.check) return win(s, mover, 'Skakmat', `♚ SKAKMAT! ${s.players[mover].name} (${COLOR[mover]}) menang.`);
     return end(s, 'Pat (stalemate) — tidak ada langkah sah tapi raja tidak diskak');
   }
   if (s.check) log(s, `⚠️ Skak! Raja ${COLOR[s.turn]} harus diselamatkan.`);
@@ -254,6 +270,50 @@ function end(s: CState, why: string) {
   s.draw = why;
   s.reason = why;
   log(s, `🤝 Remis: ${why}.`);
+  record(s);
+}
+const seatOf = (s: CState, colour: number) => (colour === 0 ? s.white : 1 - s.white);
+const colourOf = (s: CState, seat: number) => (seat === s.white ? 0 : 1);
+const gameOver = (s: CState) => s.winner !== null || !!s.draw;
+/** Seri selesai: ada yang menyerah, skor tak terkejar, atau semua game dimainkan. */
+const matchOver = (s: CState) =>
+  s.forfeit !== null || Math.max(...s.match.score) > s.match.games || (gameOver(s) && s.match.results.length >= s.match.games);
+/** Catat hasil game ke skor seri. */
+function record(s: CState) {
+  if (s.winner === null) s.match.score = s.match.score.map((x) => x + 1) as [number, number];
+  else s.match.score[seatOf(s, s.winner)] += 2;
+  s.match.results.push(s.winner === null ? '½-½' : s.winner === 0 ? '1-0' : '0-1');
+  if (s.match.games > 1) log(s, `🏆 Skor seri: ${s.players[colourOf(s, 0)].name} ${s.match.score[0] / 2} – ${s.match.score[1] / 2} ${s.players[colourOf(s, 1)].name}`);
+}
+function win(s: CState, colour: number, why: string, text: string) {
+  s.winner = colour;
+  s.reason = why;
+  log(s, text);
+  record(s);
+}
+/** Sisa waktu pihak yang sedang jalan (ms). */
+const left = (s: CState, now = Date.now()) => (s.clock ? s.clock[s.turn] - (now - s.clockAt) : Infinity);
+/** Bisakah `colour` menskakmat dengan bidak yang tersisa? (aturan waktu habis FIDE, disederhanakan) */
+const canMate = (b: string[], colour: number) => {
+  const mine = b.filter((x) => x && side(x) === colour && x.toLowerCase() !== 'k').map((x) => x.toLowerCase());
+  return !(mine.length === 0 || (mine.length === 1 && (mine[0] === 'b' || mine[0] === 'n')));
+};
+function flag(s: CState) {
+  const lost = s.turn;
+  s.clock![lost] = 0;
+  if (!canMate(s.b, 1 - lost)) return end(s, `Waktu ${COLOR[lost]} habis, tetapi lawan tidak punya materi untuk skakmat`);
+  win(s, 1 - lost, `Waktu ${COLOR[lost]} habis`, `⏰ Waktu ${s.players[lost].name} (${COLOR[lost]}) habis — ${s.players[1 - lost].name} menang.`);
+}
+/** Mulai game baru dalam seri: warna bertukar. */
+function newGame(s: CState) {
+  const minutes = s.match.minutes;
+  Object.assign(s, {
+    b: parse(START), turn: 0, castle: 'KQkq', ep: null, half: 0, full: 1, seen: {}, last: null, check: false,
+    history: [], captured: [[], []], offer: null, winner: null, draw: null, reason: null,
+  });
+  s.seen[key(s)] = 1;
+  if (minutes) s.clock = [minutes * 60_000, minutes * 60_000];
+  s.clockAt = Date.now();
 }
 
 // ── bot ──
@@ -336,7 +396,12 @@ export const catur: Engine<CState> = {
   menuName: 'Catur',
   minPlayers: 2,
   maxPlayers: 2,
-  settings: (x) => ({ level: levelOf(x) }),
+  settings: (x) => ({
+    level: levelOf(x),
+    clock: [0, 1, 3, 5, 10, 15, 30].includes(Number(x?.clock)) ? Number(x?.clock) : 0,
+    inc: int(x?.inc, 0, 30, 0),
+    games: [1, 3, 5, 7].includes(Number(x?.games)) ? Number(x?.games) : 1,
+  }),
   init(seats, cfg) {
     const s: CState = {
       players: seats.map((x) => ({ name: x.name, color: x.color })),
@@ -358,13 +423,32 @@ export const catur: Engine<CState> = {
       reason: null,
       log: [],
       seq: 0,
+      white: 0,
+      clock: null,
+      clockAt: Date.now(),
+      inc: ((cfg.inc as number) ?? 0) * 1000,
+      match: { games: (cfg.games as number) ?? 1, minutes: (cfg.clock as number) ?? 0, score: [0, 0], results: [] },
+      forfeit: null,
     };
-    s.seen[key(s)] = 1;
+    newGame(s);
     log(s, `♟️ ${s.players[0].name} memegang Putih (jalan duluan), ${s.players[1].name} memegang Hitam.`);
     return s;
   },
-  act(s, seat, a) {
-    if (s.winner !== null || s.draw) fail('Permainan sudah selesai');
+  act(s, seatNo, a) {
+    if (matchOver(s)) fail('Permainan sudah selesai');
+    if (a.type === 'next') {
+      if (!gameOver(s)) fail('Game ini belum selesai');
+      s.white = 1 - s.white;
+      s.players.reverse();
+      newGame(s);
+      return log(s, `♟️ Game ${s.match.results.length + 1} dari ${s.match.games}: ${s.players[0].name} memegang Putih.`);
+    }
+    if (gameOver(s)) fail('Game ini sudah selesai');
+    const seat = colourOf(s, seatNo);
+    if (a.type === 'flag') {
+      if (left(s) > 0) fail('Waktu belum habis');
+      return flag(s);
+    }
     if (a.type === 'offer') {
       if (s.offer !== null) fail('Sudah ada tawaran remis');
       s.offer = seat;
@@ -388,23 +472,37 @@ export const catur: Engine<CState> = {
     play(s, m!);
   },
   bot(s, seats: Seat[]) {
-    if (s.winner !== null || s.draw) return null;
+    if (matchOver(s)) return null;
+    // antar-game: lanjut otomatis hanya bila semua kursi dimainkan bot (manusia menekan "Game berikutnya")
+    if (gameOver(s)) return seats.every((x) => x.isBot) ? { seat: 0, action: { type: 'next' } } : null;
+    // waktu habis → "sistem" menjatuhkan bendera untuk kursi mana pun
+    if (left(s) <= 0) return { seat: seatOf(s, s.turn), action: { type: 'flag' } };
+    seats = [seats[seatOf(s, 0)], seats[seatOf(s, 1)]]; // indeks kursi → warna
     // tawaran remis ke bot: terima bila sedang kalah jauh
     if (s.offer !== null && seats[1 - s.offer]?.isBot) {
       const me = 1 - s.offer;
       const v = evaluate({ ...s, turn: me });
-      return { seat: me, action: { type: v < -250 ? 'accept' : 'decline' } };
+      return { seat: seatOf(s, me), action: { type: v < -250 ? 'accept' : 'decline' } };
     }
     if (!seats[s.turn]?.isBot) return null;
     const m = botMove(s);
-    return { seat: s.turn, action: { type: 'move', from: m.from, to: m.to, promo: m.promo } };
+    return { seat: seatOf(s, s.turn), action: { type: 'move', from: m.from, to: m.to, promo: m.promo } };
   },
-  result: (s) => ({ over: s.winner !== null || !!s.draw, winner: s.winner }),
-  resign(s, seat) {
-    if (s.winner !== null || s.draw) return;
-    s.winner = 1 - seat;
-    s.reason = `${s.players[seat].name} menyerah`;
+  result(s) {
+    if (!matchOver(s)) return { over: false, winner: null };
+    if (s.forfeit !== null) return { over: true, winner: 1 - s.forfeit };
+    const [a, b] = s.match.score;
+    return { over: true, winner: a === b ? null : a > b ? 0 : 1 };
+  },
+  resign(s, seatNo) {
+    if (matchOver(s)) return;
+    const seat = colourOf(s, seatNo);
+    s.forfeit = seatNo;
+    if (!gameOver(s)) {
+      s.winner = 1 - seat;
+      s.reason = `${s.players[seat].name} menyerah`;
+    }
     log(s, `🏳️ ${s.players[seat].name} menyerah — ${s.players[1 - seat].name} menang.`);
   },
-  view: (s) => ({ ...s, seen: undefined, moves: s.winner === null && !s.draw ? legalMoves(s) : [] }),
+  view: (s) => ({ ...s, seen: undefined, moves: gameOver(s) ? [] : legalMoves(s), now: Date.now(), matchOver: matchOver(s) }),
 };

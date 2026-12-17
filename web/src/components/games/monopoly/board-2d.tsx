@@ -2,9 +2,11 @@
 // ================================================================
 // board-2d.tsx — Papan Juragan Nusantara versi 2D (kisi CSS 11×11, tanpa WebGL): ringan untuk HP / laptop lama.
 // Petak 0 (START) kanan-bawah, berjalan bawah → kiri → atas → kanan (sama dengan papan 3D). Pion melangkah per petak.
+// iso = tampilan isometrik (papan diputar jadi belah ketupat & dimiringkan, pion berdiri tegak menghadap kamera).
 // ================================================================
 import { useEffect, useState } from 'react';
 import { cx } from '@/components/ui';
+import { THEMES } from './fx';
 import { ICON, sideOf, STATION_ICON, UTILITY_ICON, type SceneState, type Tile } from './scene';
 
 /** [kolom, baris] (1..11) petak i. */
@@ -49,14 +51,20 @@ function useSteps(players: SceneState['players']) {
   return shown;
 }
 
-export function Board2D({ board, groups, s, fmt, onTile }: { board: Tile[]; groups: Record<string, string>; s: SceneState; fmt: (v: number) => string; onTile: (i: number) => void }) {
+const ISO = 'rotateX(56deg) rotateZ(-45deg)';
+export function Board2D({ board, groups, s, fmt, onTile, iso = false, theme = 'klasik' }: { board: Tile[]; groups: Record<string, string>; s: SceneState; fmt: (v: number) => string; onTile: (i: number) => void; iso?: boolean; theme?: string }) {
   const shown = useSteps(s.players);
   const here = s.players[s.turn]?.pos;
   const font = { fontSize: 'max(6px, 1.05cqmin)' };
+  const th = THEMES[theme] ?? THEMES.klasik;
+  const size = iso ? 'min(70cqw, 125cqh)' : 'min(100cqw, 100cqh)';
   return (
-    <div className="absolute inset-0 flex items-center justify-center p-2 pb-16 pt-11 [container-type:size]">
-      <div className="relative rounded-lg bg-[#6b3a16] p-[0.6%] shadow-2xl" style={{ width: 'min(100cqw, 100cqh)', height: 'min(100cqw, 100cqh)' }}>
-        <div className="grid size-full gap-px bg-emerald-900" style={{ gridTemplateColumns: '1.5fr repeat(9, 1fr) 1.5fr', gridTemplateRows: '1.5fr repeat(9, 1fr) 1.5fr' }}>
+    <div className="absolute inset-0 flex items-center justify-center p-2 pb-16 pt-11 [container-type:size]" style={iso ? { perspective: 2400 } : undefined}>
+      <div
+        className="relative rounded-lg p-[0.6%] shadow-2xl [transform-style:preserve-3d]"
+        style={{ width: size, height: size, background: th.frame, transform: iso ? `${ISO} translateZ(0)` : undefined, boxShadow: iso ? `1px 1px 0 ${th.frame}, 4px 4px 0 ${th.frame}, 8px 8px 0 #0008, 22px 22px 40px #000a` : undefined }}
+      >
+        <div className="grid size-full gap-px" style={{ background: th.grid, gridTemplateColumns: '1.5fr repeat(9, 1fr) 1.5fr', gridTemplateRows: '1.5fr repeat(9, 1fr) 1.5fr' }}>
           {board.map((t) => {
             const [c, r] = cell(t.i);
             const side = sideOf(t.i);
@@ -96,13 +104,13 @@ export function Board2D({ board, groups, s, fmt, onTile }: { board: Tile[]; grou
               </button>
             );
           })}
-          <div className="relative flex flex-col items-center justify-center bg-[radial-gradient(circle,#f0fdf4,#bbf7d0)] text-center" style={{ gridColumn: '2 / 11', gridRow: '2 / 11' }}>
+          <div className="relative flex flex-col items-center justify-center text-center" style={{ gridColumn: '2 / 11', gridRow: '2 / 11', background: th.center }}>
             <div className="-rotate-12 font-black leading-none" style={{ fontSize: 'max(18px, 6cqmin)' }}>
-              <div className="text-emerald-800">JURAGAN</div>
-              <div className="text-amber-700">NUSANTARA</div>
+              <div style={{ color: th.text[0] }}>JURAGAN</div>
+              <div style={{ color: th.text[1] }}>NUSANTARA</div>
             </div>
-            <div className="mt-2 text-emerald-700" style={font}>
-              jual · beli · bangun · kuasai
+            <div className="mt-2" style={{ ...font, color: th.text[0] }}>
+              {theme === 'klasik' ? 'jual · beli · bangun · kuasai' : `peta ${th.name}`}
             </div>
           </div>
         </div>
@@ -117,8 +125,20 @@ export function Board2D({ board, groups, s, fmt, onTile }: { board: Tile[]; grou
           return (
             <span
               key={i}
-              className={cx('pointer-events-none absolute z-20 flex aspect-square -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white font-black text-white shadow-lg transition-[left,top] duration-150 ease-out', i === s.turn && 'ring-2 ring-yellow-300')}
-              style={{ left: `${center(c) + off}%`, top: `${center(r) + (p.inJail ? -1.5 : 0)}%`, width: 'max(16px, 3.4%)', background: p.color, fontSize: 'max(8px, 1.4cqmin)' }}
+              className={cx(
+                'pointer-events-none absolute z-20 flex items-center justify-center border-2 border-white font-black text-white shadow-lg transition-[left,top] duration-150 ease-out',
+                iso ? 'aspect-[3/5] origin-bottom rounded-t-full rounded-b-md' : 'aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full',
+                i === s.turn && 'ring-2 ring-yellow-300',
+              )}
+              style={{
+                left: `${center(c) + off}%`,
+                top: `${center(r) + (p.inJail ? -1.5 : 0)}%`,
+                width: 'max(16px, 3.4%)',
+                background: iso ? `linear-gradient(90deg, ${p.color}, color-mix(in srgb, ${p.color} 60%, #000))` : p.color,
+                fontSize: 'max(8px, 1.4cqmin)',
+                // isometrik: pion "berdiri" — balikkan putaran papan agar tegak menghadap kamera
+                transform: iso ? 'translate(-50%, -100%) rotateZ(45deg) rotateX(-56deg)' : undefined,
+              }}
               title={p.name}
             >
               {p.name.slice(0, 1).toUpperCase()}
