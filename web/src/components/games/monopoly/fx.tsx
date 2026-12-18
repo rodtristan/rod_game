@@ -9,8 +9,10 @@
 // Kanvas memakai devicePixelRatio (maks 2) agar tajam; partikel dibatasi & loop berhenti saat tidak ada efek.
 // ================================================================
 import { useEffect, useRef, useState } from 'react';
+import type { Camera } from 'three';
 import { cx } from '@/components/ui';
 import { FACE_ROT, FACES, PIPS } from '../common';
+import type { DiceView } from './dice3d';
 
 export const THEMES: Record<string, { name: string; frame: string; grid: string; center: string; text: [string, string]; bg: string }> = {
   klasik: { name: 'Klasik', frame: '#6b3a16', grid: '#064e3b', center: 'radial-gradient(circle,#f0fdf4,#bbf7d0)', text: ['#065f46', '#b45309'], bg: 'linear-gradient(#0f172a,#022c22)' },
@@ -151,14 +153,16 @@ function Cube({ value, size, skin, k }: { value: number; size: number; skin: (ty
 
 /** Dua dadu 3D dilempar ke papan dengan fisika (dice3d.ts), lalu angka + "DOUBLE!" muncul. Pasang dengan key = rollSeq.
  *  Tanpa WebGL → dadu CSS lama yang memantul 4 kali. */
-export function DiceToss({ dice, skin, onLand }: { dice: [number, number]; skin: string; onLand: () => void }) {
+export function DiceToss({ dice, skin, view, cam, onLand }: { dice: [number, number]; skin: string; view: DiceView; cam?: () => Camera | undefined; onLand: () => void }) {
   const sk = skinOf(skin);
   const [landed, setLanded] = useState(false);
   const [css, setCss] = useState(false);
   const cv = useRef<HTMLCanvasElement>(null);
   const land = useRef(onLand);
+  const camRef = useRef(cam);
   useEffect(() => {
     land.current = onLand;
+    camRef.current = cam;
   });
   useEffect(() => {
     let dead = false;
@@ -172,7 +176,7 @@ export function DiceToss({ dice, skin, onLand }: { dice: [number, number]; skin:
     shakeSound();
     import('./dice3d')
       .then(({ playDice }) => {
-        if (!dead && cv.current) stage = playDice(cv.current, dice, sk.id, (v) => clack(0.1 + v * 0.6), done);
+        if (!dead && cv.current) stage = playDice(cv.current, dice, sk.id, view, view === '3d' ? () => camRef.current?.() : null, (v) => clack(0.1 + v * 0.6), done);
       })
       .catch(() => {
         if (dead) return;
@@ -185,7 +189,7 @@ export function DiceToss({ dice, skin, onLand }: { dice: [number, number]; skin:
       stage?.dispose();
       clearTimeout(t);
     };
-  }, [dice, sk.id]);
+  }, [dice, sk.id, view]);
   const double = dice[0] === dice[1];
   return (
     <div className="dice-toss-wrap pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-6" aria-live="polite">
@@ -199,9 +203,16 @@ export function DiceToss({ dice, skin, onLand }: { dice: [number, number]; skin:
         <canvas ref={cv} aria-hidden className="absolute inset-0 size-full" />
       )}
       {landed && (
-        <div className={cx('animate-pop text-center font-black leading-none text-white drop-shadow-[0_3px_0_rgba(0,0,0,.5)]', !css && 'absolute inset-x-0 top-[12%]')}>
-          {double && <div className="mb-1 bg-gradient-to-r from-yellow-200 via-pink-300 to-yellow-200 bg-clip-text text-3xl text-transparent sm:text-4xl">DOUBLE!</div>}
-          <div className="text-5xl [-webkit-text-stroke:2px_rgba(0,0,0,.35)] sm:text-6xl">{dice[0] + dice[1]}</div>
+        <div className={cx('animate-pop flex flex-col items-center font-black leading-none', !css && 'absolute inset-x-0 top-[8%]')}>
+          {double && (
+            <div className="relative z-10 -mb-3 -skew-x-6 rounded-md border-2 border-amber-200 bg-gradient-to-b from-yellow-200 via-amber-400 to-amber-600 px-4 py-1 text-xl tracking-wide text-amber-950 shadow-[0_4px_10px_rgba(0,0,0,.45)] sm:text-2xl">
+              DOUBLE!
+            </div>
+          )}
+          {/* koin logam: angka timbul */}
+          <div className="grid size-24 place-items-center rounded-full border-4 border-white/80 shadow-[0_8px_18px_rgba(0,0,0,.5),inset_0_-6px_10px_rgba(0,0,0,.35),inset_0_4px_8px_#fff] sm:size-28" style={{ background: 'radial-gradient(circle at 35% 28%,#ffffff,#eef0f3 35%,#b9bec7 70%,#6b7280)' }}>
+            <span className="text-5xl tracking-tighter text-slate-700 [text-shadow:0_2px_0_#fff,0_-1px_0_rgba(0,0,0,.45)] sm:text-6xl">{dice[0] + dice[1]}</span>
+          </div>
           <span className="sr-only">{diceWords(dice[0], dice[1])}</span>
         </div>
       )}

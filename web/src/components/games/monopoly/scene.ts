@@ -1,6 +1,6 @@
 // ================================================================
 // scene.ts — Papan 3D Juragan Nusantara (three.js, tanpa React): papan bertekstur kanvas, pion 3D per pemain,
-// rumah / hotel, penanda pemilik & gadai, dua dadu 3D yang berguling, kamera orbit, klik petak.
+// rumah / hotel, penanda pemilik & gadai, kamera orbit, klik petak. Dadu digambar dice3d.ts dengan kamera ini.
 // ================================================================
 //   const scene = new BoardScene(el, board, groups, onTileClick);  scene.update(state);  scene.dispose();
 // Koordinat papan: 12×12 unit, pusat (0,0); petak sudut 1,5, petak biasa 1 (lebar) × 1,5 (dalam).
@@ -203,45 +203,6 @@ function boardTexture(board: Tile[], groups: Record<string, string>, fmt: (v: nu
   return tex;
 }
 
-function diceMaterials(): THREE.MeshStandardMaterial[] {
-  const PIPS: Record<number, [number, number][]> = {
-    1: [[1, 1]],
-    2: [[0, 0], [2, 2]],
-    3: [[0, 0], [1, 1], [2, 2]],
-    4: [[0, 0], [2, 0], [0, 2], [2, 2]],
-    5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]],
-    6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]],
-  };
-  // urutan muka BoxGeometry: +x, -x, +y, -y, +z, -z
-  return [3, 4, 1, 6, 2, 5].map((n) => {
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 128;
-    const c = cv.getContext('2d')!;
-    c.fillStyle = '#fafaf9';
-    c.fillRect(0, 0, 128, 128);
-    c.fillStyle = n === 1 ? '#dc2626' : '#111827';
-    for (const [px, py] of PIPS[n]) {
-      c.beginPath();
-      c.arc(28 + px * 36, 28 + py * 36, n === 1 ? 17 : 12, 0, Math.PI * 2);
-      c.fill();
-    }
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12 });
-  });
-}
-
-/** Orientasi dadu dengan muka v di atas. */
-function faceUp(v: number, yaw: number): THREE.Quaternion {
-  const e = new THREE.Euler();
-  if (v === 6) e.set(Math.PI, 0, 0);
-  else if (v === 2) e.set(-Math.PI / 2, 0, 0);
-  else if (v === 5) e.set(Math.PI / 2, 0, 0);
-  else if (v === 3) e.set(0, 0, Math.PI / 2);
-  else if (v === 4) e.set(0, 0, -Math.PI / 2);
-  return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiply(new THREE.Quaternion().setFromEuler(e));
-}
-
 function tokenMesh(index: number, color: string): THREE.Group {
   const g = new THREE.Group();
   const mat = new THREE.MeshPhysicalMaterial({ color, metalness: 0.85, roughness: 0.22, clearcoat: 0.4, clearcoatRoughness: 0.2 });
@@ -287,16 +248,13 @@ interface TokenAnim {
 export class BoardScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera: THREE.PerspectiveCamera;
+  readonly camera: THREE.PerspectiveCamera; // dibaca lapisan dadu (dice3d.ts) agar dadu berdiri di papan ini
   private controls: OrbitControls;
   private top: THREE.Mesh;
   private tokens: TokenAnim[] = [];
   private shownPos: number[] = [];
   private buildings = new Map<number, THREE.Group>();
   private markers = new Map<number, THREE.Mesh>();
-  private dice: THREE.Mesh[] = [];
-  private diceAnim: { t: number; from: THREE.Quaternion[]; to: THREE.Quaternion[]; fromPos: THREE.Vector3[]; toPos: THREE.Vector3[] } | null = null;
-  private rollSeq = -1;
   private ro: ResizeObserver;
   private timer = new THREE.Timer();
   private follow: number | null = null;
@@ -363,17 +321,6 @@ export class BoardScene {
     this.top.position.y = 0.201;
     this.top.receiveShadow = true;
     this.scene.add(this.top);
-
-    // dadu
-    const mats = diceMaterials();
-    const geo = new RoundedBoxGeometry(0.55, 0.55, 0.55, 4, 0.07);
-    for (let k = 0; k < 2; k++) {
-      const d = new THREE.Mesh(geo, mats);
-      d.castShadow = true;
-      d.position.set(k ? 0.5 : -0.5, 0.48, 1.2);
-      this.dice.push(d);
-      this.scene.add(d);
-    }
 
     // klik petak (bukan seret kamera)
     let down: [number, number] | null = null;
@@ -477,23 +424,6 @@ export class BoardScene {
         else this.markers.delete(i);
       }
     }
-
-    // dadu
-    if (this.rollSeq === -1) {
-      this.rollSeq = s.rollSeq;
-      this.dice.forEach((d, k) => d.quaternion.copy(faceUp(s.dice[k], 0.3 + k)));
-    } else if (s.rollSeq !== this.rollSeq) {
-      this.rollSeq = s.rollSeq;
-      const rand = () => new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6));
-      const center = new THREE.Vector3(0, 0.48, 1.2);
-      this.diceAnim = {
-        t: 0,
-        from: this.dice.map(rand),
-        to: s.dice.map((v, k) => faceUp(v, Math.random() * Math.PI * 2 + k)),
-        fromPos: this.dice.map((_, k) => new THREE.Vector3(k ? 3 : -3, 3.5, 4)),
-        toPos: this.dice.map((_, k) => center.clone().add(new THREE.Vector3(k ? 0.45 + Math.random() * 0.3 : -0.45 - Math.random() * 0.3, 0, Math.random() * 0.6 - 0.3))),
-      };
-    }
   }
 
   private makeBuildings(i: number, houses: number): THREE.Group {
@@ -565,32 +495,12 @@ export class BoardScene {
         tk.obj.userData.from = undefined;
       }
     }
-    // dadu: dilempar dari sudut meja, berputar, memantul, berhenti
     for (const g of this.growing) {
       moving = true;
       const t = (g.userData.grow = Math.min(1, g.userData.grow + dt * 3));
       const back = 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2); // ease-out-back
       g.scale.setScalar(Math.max(0.01, back));
       if (t >= 1) this.growing.delete(g);
-    }
-    if (this.diceAnim) {
-      moving = true;
-      const a = this.diceAnim;
-      a.t = Math.min(1, a.t + dt / 1.1);
-      const e = 1 - Math.pow(1 - a.t, 3);
-      this.dice.forEach((d, k) => {
-        d.position.lerpVectors(a.fromPos[k], a.toPos[k], e);
-        d.position.y = a.toPos[k].y + Math.abs(Math.cos(e * Math.PI * 2.5)) * (1 - e) * 2.5;
-        d.quaternion.slerpQuaternions(a.from[k], a.to[k], e);
-        if (a.t < 0.8) d.rotateOnAxis(new THREE.Vector3(1, 0.4, 0.2).normalize(), (1 - e) * 0.9);
-      });
-      if (a.t >= 1) {
-        this.dice.forEach((d, k) => {
-          d.quaternion.copy(a.to[k]);
-          d.position.copy(a.toPos[k]);
-        });
-        this.diceAnim = null;
-      }
     }
     const fol = this.follow !== null ? this.tokens[this.follow]?.obj.position : undefined;
     if (fol && this.controls.target.distanceToSquared(fol) > 1e-5) {

@@ -1,9 +1,9 @@
 // ================================================================
 // dice-physics.ts — Fisika lemparan dua dadu (benda tegar kubus bertepi bulat), murni tanpa three.js agar bisa diuji di api/test.
-//   throwDice([a, b], seed, halfW) → lintasan 60 fps (posisi + quaternion) + waktu benturan (untuk bunyi).
+//   throwDice([a, b], seed, halfW, halfD) → lintasan 60 fps (posisi + quaternion) + waktu benturan (untuk bunyi).
 // Hasil dadu ditentukan server: lemparan disimulasikan bebas, lalu `fix` (rotasi 90°/180° yang tidak mengubah bentuk kubus)
 // memutar mesh di dalam badan dadu agar muka yang berakhir di atas adalah angka dari server.
-// Satuan: sisi dadu = 1. Lantai y = 0; dinding x = ±halfW, z = −3 (jauh) dan +3,6 (dekat kamera).
+// Satuan: sisi dadu = 1. Lantai y = 0; dinding x = ±halfW, z = ±halfD. Dadu dijatuhkan dari atas ke tengah arena.
 // ================================================================
 export type V3 = [number, number, number];
 export type Q = [number, number, number, number]; // x y z w
@@ -12,7 +12,7 @@ export type Q = [number, number, number, number]; // x y z w
 export const FACE_VALUES = [3, 4, 1, 6, 2, 5];
 const AXES: V3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 export const FPS = 60;
-export const EDGE = 0.1; // jari-jari tepi membulat — sama dengan RoundedBoxGeometry di dice3d.ts
+export const EDGE = 0.24; // tepi membulat besar ≈ dadu kubus-bola di dice3d.ts (sudut terpotong bola R 0,66)
 const SUB = 4;
 const DT = 1 / (FPS * SUB);
 const G = 40;
@@ -85,7 +85,7 @@ interface Contact {
 const CORNERS: V3[] = [];
 for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) CORNERS.push([sx * (0.5 - EDGE), sy * (0.5 - EDGE), sz * (0.5 - EDGE)]);
 
-function simulate(rand: () => number, halfW: number) {
+function simulate(rand: () => number, halfW: number, halfD: number) {
   const unit = (): V3 => {
     const v: V3 = [rand() - 0.5, rand() - 0.5, rand() - 0.5];
     return mul(v, 1 / (len(v) || 1));
@@ -93,8 +93,8 @@ function simulate(rand: () => number, halfW: number) {
   const bodies: Body[] = [0, 1].map((k) => {
     const side = k ? 1 : -1;
     return {
-      x: [side * (0.8 + rand() * 0.6), 2.2 + rand() * 0.8, 2.6],
-      v: [-side * (0.3 + rand() * 1.4), 1 + rand() * 2, -(7 + rand() * 3)],
+      x: [side * (0.7 + rand() * 0.6), 4.5 + rand() * 1, 1 + rand() * 0.6],
+      v: [-side * (0.4 + rand() * 1.2), -1 + rand() * 2, -(2.5 + rand() * 2)],
       q: qnorm([rand() - 0.5, rand() - 0.5, rand() - 0.5, rand() - 0.5]),
       w: mul(unit(), 10 + rand() * 10),
       rest: 0,
@@ -102,11 +102,11 @@ function simulate(rand: () => number, halfW: number) {
     };
   });
   const planes: { n: V3; d: number; e: number }[] = [
-    { n: [0, 1, 0], d: 0, e: 0.42 },
+    { n: [0, 1, 0], d: 0, e: 0.3 },
     { n: [1, 0, 0], d: halfW, e: 0.5 },
     { n: [-1, 0, 0], d: halfW, e: 0.5 },
-    { n: [0, 0, 1], d: 3, e: 0.5 },
-    { n: [0, 0, -1], d: 3.6, e: 0.5 },
+    { n: [0, 0, 1], d: halfD, e: 0.5 },
+    { n: [0, 0, -1], d: halfD, e: 0.5 },
   ];
   const frames: number[][] = [[], []];
   const hits: { t: number; v: number }[] = [];
@@ -193,7 +193,7 @@ function simulate(rand: () => number, halfW: number) {
     bodies.forEach((b, i) => {
       if (floor[i]) {
         // hambatan guling: dadu melambat lalu diam (tanpa ini bergoyang lama)
-        const slow = len(b.v) < 0.6 && len(b.w) < 3 ? 6 : 1.2;
+        const slow = len(b.v) < 1 && len(b.w) < 5 ? 16 : 3;
         b.w = mul(b.w, 1 - slow * DT);
         b.v = [b.v[0] * (1 - slow * 0.5 * DT), b.v[1], b.v[2] * (1 - slow * 0.5 * DT)];
       }
@@ -213,12 +213,12 @@ const add4 = (a: Q, b: Q): Q => [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b
 const mul4 = (a: Q, s: number): Q => [a[0] * s, a[1] * s, a[2] * s, a[3] * s];
 
 /** Lempar dua dadu yang berakhir menunjukkan `target`. Lemparan yang miring/menumpuk diulang dengan acakan berikutnya. */
-export function throwDice(target: [number, number], seed: number, halfW = 4.5): Throw {
+export function throwDice(target: [number, number], seed: number, halfW = 4.5, halfD = 3.5): Throw {
   const rand = mulberry(seed);
-  let sim = simulate(rand, halfW);
-  for (let i = 0; !sim && i < 40; i++) sim = simulate(rand, halfW);
+  let sim = simulate(rand, halfW, halfD);
+  for (let i = 0; !sim && i < 40; i++) sim = simulate(rand, halfW, halfD);
   // shortcut: setelah 40 lemparan gagal (praktis tidak terjadi, lihat tes) dadu dibiarkan apa adanya
-  sim ??= { ...(simulate(rand, halfW) ?? { frames: [[0, 0.5, 0, 0, 0, 0, 1], [1.2, 0.5, 0, 0, 0, 0, 1]], hits: [], dur: 0 }), q: [[0, 0, 0, 1], [0, 0, 0, 1]] };
+  sim ??= { ...(simulate(rand, halfW, halfD) ?? { frames: [[0, 0.5, 0, 0, 0, 0, 1], [1.2, 0.5, 0, 0, 0, 0, 1]], hits: [], dur: 0 }), q: [[0, 0, 0, 1], [0, 0, 0, 1]] };
   const fix = sim.q.map((q, k) => {
     const up = AXES[AXES.map((a) => rot(q, a)[1]).reduce((m, y, i, ys) => (y > ys[m] ? i : m), 0)];
     return fromTo(AXES[FACE_VALUES.indexOf(target[k])], up);

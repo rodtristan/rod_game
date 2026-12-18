@@ -1,31 +1,94 @@
 // ================================================================
-// dice3d.ts — Lemparan dadu realistis (three.js) di lapisan transparan di atas papan, semua mode tampilan.
-// Lintasan dari dice-physics.ts (60 fps) diinterpolasi tiap frame layar (lerp + slerp) → halus di layar 60/90/120 Hz.
-// Dadu: kubus bertepi bulat, lapisan clearcoat mengilap, mata dadu cekung (bump map), pantulan studio, bayangan lembut.
+// dice3d.ts — Lemparan dadu realistis (three.js) di lapisan transparan di atas papan.
+//   mode 3D  : kamera papan (scene.ts) disalin tiap frame → dadu berdiri & berbayang di papan itu sendiri
+//   mode 2D / iso : kamera tetap yang sudutnya sama dengan papan CSS
+// Lintasan dice-physics.ts (60 fps) diinterpolasi tiap frame layar → halus di layar 60/90/120 Hz.
+// Dadu: kubus terpotong bola (muka berupa cakram, tepi membulat), clearcoat, mata dadu cekung (bump),
+// bingkai logam pada skin tertentu (metalness map), pantulan studio, bayangan matahari + bayangan kontak.
 // ================================================================
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { EDGE, FACE_VALUES, FPS, throwDice } from './dice-physics';
+import { FACE_VALUES, FPS, throwDice } from './dice-physics';
 
-// letak mata dadu pada kisi 3×3 (kolom, baris)
+const R = 0.66; // jari-jari bola pemotong kubus sisi 1 (fisika memakai tepi bulat EDGE yang setara)
 const PIPS: Record<number, [number, number][]> = {
-  1: [[1, 1]],
-  2: [[0, 0], [2, 2]],
-  3: [[0, 0], [1, 1], [2, 2]],
-  4: [[0, 0], [2, 0], [0, 2], [2, 2]],
-  5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]],
-  6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]],
+  1: [[0, 0]],
+  2: [[-1, -1], [1, 1]],
+  3: [[-1, -1], [0, 0], [1, 1]],
+  4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+  5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
+  6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
 };
-const LOOK: Record<string, { base: string; pip: string; one: string; mat: THREE.MeshPhysicalMaterialParameters }> = {
-  klasik: { base: '#f8f6f1', pip: '#16161a', one: '#c8102e', mat: { roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 } },
-  sakura: { base: '#ffd5e8', pip: '#9d174d', one: '#be185d', mat: { roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, sheen: 1, sheenColor: '#ffffff', sheenRoughness: 0.4 } },
-  berlian: { base: '#c9f7ff', pip: '#0e7490', one: '#0369a1', mat: { roughness: 0.04, metalness: 0, transmission: 0.75, thickness: 0.8, ior: 2.2, clearcoat: 1, clearcoatRoughness: 0 } },
-  kupu: { base: '#f8c8ee', pip: '#ffffff', one: '#fde047', mat: { roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 1, iridescenceIOR: 1.5 } },
+type Pip = 'dot' | 'flower' | 'gem' | 'star';
+interface Look {
+  trim: string; // tepi bulat di sekeliling cakram
+  face: string; // cakram muka
+  pip: string;
+  one: string;
+  shape: Pip;
+  metalTrim?: boolean;
+  mat: THREE.MeshPhysicalMaterialParameters;
+}
+const LOOK: Record<string, Look> = {
+  klasik: { trim: '#f7f4ec', face: '#f7f4ec', pip: '#15151a', one: '#c8102e', shape: 'dot', mat: { roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.05 } },
+  sakura: { trim: '#e9b8a3', face: '#8e1442', pip: '#fff5f9', one: '#ffd1e3', shape: 'flower', metalTrim: true, mat: { roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 } },
+  berlian: { trim: '#d4f5ff', face: '#b8eefc', pip: '#0e7490', one: '#0369a1', shape: 'gem', mat: { roughness: 0.03, transmission: 0.7, thickness: 0.9, ior: 2.2, clearcoat: 1, clearcoatRoughness: 0 } },
+  kupu: { trim: '#e5e7eb', face: '#4c1d95', pip: '#fde047', one: '#f9a8d4', shape: 'star', metalTrim: true, mat: { roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 0.8, iridescenceIOR: 1.6 } },
 };
 
-function faceTextures(n: number, look: (typeof LOOK)[string]) {
-  const S = 256;
+/** Kubus sisi 1 dipotong bola R: titik di luar bola ditarik ke permukaan bola. Normal dicampur muka→radial di sekitar
+ *  lipatan agar tepinya tampak seperti bevel halus, bukan bergerigi. */
+function diceGeometry(seg = 48) {
+  const g = new THREE.BoxGeometry(1, 1, 1, seg, seg, seg);
+  const p = g.attributes.position;
+  const n = g.attributes.normal;
+  const v = new THREE.Vector3();
+  const f = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const l = v.length();
+    const w = THREE.MathUtils.smoothstep(l, R - 0.07, R + 0.01);
+    if (w === 0) continue;
+    if (l > R) {
+      v.multiplyScalar(R / l);
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    f.fromBufferAttribute(n, i).multiplyScalar(1 - w);
+    v.normalize().multiplyScalar(w).add(f).normalize();
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
+  return g;
+}
+
+function pipPath(c: CanvasRenderingContext2D, shape: Pip, x: number, y: number, r: number) {
+  c.beginPath();
+  if (shape === 'dot') c.arc(x, y, r, 0, Math.PI * 2);
+  else if (shape === 'gem') {
+    c.moveTo(x, y - r * 1.15);
+    c.lineTo(x + r * 0.95, y);
+    c.lineTo(x, y + r * 1.15);
+    c.lineTo(x - r * 0.95, y);
+    c.closePath();
+  } else if (shape === 'star') {
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 5;
+      const rr = k % 2 ? r * 0.45 : r * 1.1;
+      c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    c.closePath();
+  } else {
+    // bunga lima kelopak
+    for (let k = 0; k < 5; k++) {
+      const a = -Math.PI / 2 + (k * 2 * Math.PI) / 5;
+      c.moveTo(x, y);
+      c.arc(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.5, 0, Math.PI * 2);
+    }
+  }
+}
+
+function faceTextures(n: number, lk: Look) {
+  const S = 512;
+  const C = S / 2;
   const mk = () => {
     const cv = document.createElement('canvas');
     cv.width = cv.height = S;
@@ -33,43 +96,88 @@ function faceTextures(n: number, look: (typeof LOOK)[string]) {
   };
   const [cv, c] = mk();
   const [bv, b] = mk();
-  c.fillStyle = look.base;
+  const [mv, m] = mk();
+  const disc = S * 0.4; // cakram muka (muka datar kubus-bola ≈ 0,43)
+  c.fillStyle = lk.trim;
   c.fillRect(0, 0, S, S);
+  const fg = c.createRadialGradient(C - disc * 0.3, C - disc * 0.35, disc * 0.1, C, C, disc);
+  fg.addColorStop(0, lk.face);
+  fg.addColorStop(1, `#${new THREE.Color(lk.face).multiplyScalar(0.55).getHexString()}`);
+  c.fillStyle = lk.face === lk.trim ? lk.face : fg;
+  c.beginPath();
+  c.arc(C, C, disc, 0, Math.PI * 2);
+  c.fill();
+  // tinggi: putih = permukaan; alur cincin & mata dadu lebih dalam
   b.fillStyle = '#fff';
   b.fillRect(0, 0, S, S);
-  const r = n === 1 ? 34 : 23;
+  b.strokeStyle = '#6b6b6b';
+  b.lineWidth = 9;
+  b.beginPath();
+  b.arc(C, C, disc + 4, 0, Math.PI * 2);
+  b.stroke();
+  // logam hanya di bingkai
+  m.fillStyle = lk.metalTrim ? '#fff' : '#000';
+  m.fillRect(0, 0, S, S);
+  m.fillStyle = '#000';
+  m.beginPath();
+  m.arc(C, C, disc + 8, 0, Math.PI * 2);
+  m.fill();
+  const step = disc * 0.5;
+  const r = n === 1 ? disc * 0.3 : disc * 0.15;
   for (const [px, py] of PIPS[n]) {
-    const x = 58 + px * 70;
-    const y = 58 + py * 70;
-    // warna: mata dadu dengan sedikit gradasi (cat di lubang cekung)
-    const g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
-    const col = n === 1 ? look.one : look.pip;
-    g.addColorStop(0, col);
-    g.addColorStop(0.8, col);
-    g.addColorStop(1, 'rgba(0,0,0,0.55)');
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(x, y, r, 0, Math.PI * 2);
+    const x = C + px * step;
+    const y = C + py * step;
+    c.fillStyle = n === 1 ? lk.one : lk.pip;
+    pipPath(c, lk.shape, x, y, r);
     c.fill();
-    // kedalaman: putih = permukaan, gelap = dasar lubang (cekung membulat)
-    const d = b.createRadialGradient(x, y, 0, x, y, r + 2);
-    d.addColorStop(0, '#202020');
-    d.addColorStop(0.75, '#5a5a5a');
-    d.addColorStop(1, '#fff');
+    // bayangan tepi atas di dalam lubang
+    c.save();
+    pipPath(c, lk.shape, x, y, r);
+    c.clip();
+    const sh = c.createLinearGradient(x, y - r, x, y + r);
+    sh.addColorStop(0, 'rgba(0,0,0,.45)');
+    sh.addColorStop(0.45, 'rgba(0,0,0,0)');
+    c.fillStyle = sh;
+    c.fillRect(x - r * 1.2, y - r * 1.2, r * 2.4, r * 2.4);
+    c.restore();
+    const d = b.createRadialGradient(x, y, 0, x, y, r * 1.15);
+    d.addColorStop(0, '#1e1e1e');
+    d.addColorStop(0.7, '#4a4a4a');
+    d.addColorStop(1, '#ffffff');
     b.fillStyle = d;
-    b.beginPath();
-    b.arc(x, y, r + 2, 0, Math.PI * 2);
+    pipPath(b, lk.shape, x, y, r * 1.08);
     b.fill();
   }
-  const map = new THREE.CanvasTexture(cv);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  const bump = new THREE.CanvasTexture(bv);
-  return { map, bump };
+  const tex = (x: HTMLCanvasElement, color = false) => {
+    const t = new THREE.CanvasTexture(x);
+    if (color) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  return { map: tex(cv, true), bump: tex(bv), metal: tex(mv) };
 }
 
-/** Lempar dadu di kanvas; `onHit` per benturan (bunyi), `onDone` saat diam. Melempar galat bila WebGL tidak tersedia. */
-export function playDice(canvas: HTMLCanvasElement, dice: [number, number], skin: string, onHit: (v: number) => void, onDone: () => void) {
+/** Bayangan kontak lembut di bawah dadu (gelap saat menempel, memudar saat melayang). */
+function blobTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const c = cv.getContext('2d')!;
+  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(0,0,0,.75)');
+  g.addColorStop(0.45, 'rgba(0,0,0,.35)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(cv);
+}
+
+export type DiceView = '3d' | '2d' | 'iso';
+const BOARD_TOP = 0.201; // permukaan papan di scene.ts
+const DIE = 1.2; // sisi dadu dalam satuan papan 3D (petak = 1): dadu besar seperti dilihat dari dekat
+
+/** Lempar dadu di kanvas; `onHit` per benturan (bunyi), `onDone` saat diam. Melempar galat bila WebGL tidak tersedia.
+ *  `boardCam` (mode 3D) = kamera papan, disalin tiap frame. */
+export function playDice(canvas: HTMLCanvasElement, dice: [number, number], skin: string, view: DiceView, boardCam: (() => THREE.Camera | undefined) | null, onHit: (v: number) => void, onDone: () => void) {
   const W = canvas.clientWidth || 1;
   const H = canvas.clientHeight || 1;
   const aspect = W / H;
@@ -85,41 +193,69 @@ export function playDice(canvas: HTMLCanvasElement, dice: [number, number], skin
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
-  scene.environmentIntensity = 0.9;
 
-  const camera = new THREE.PerspectiveCamera(32, aspect, 0.1, 100);
-  // layar tegak: arena dipersempit agar dadu tetap besar
-  const halfW = Math.max(2.2, Math.min(5.5, 4.5 * (aspect / 1.6)));
-  const dist = aspect < 1 ? 1.15 : 1;
-  camera.position.set(0, 12.5 * dist, 7.5 * dist);
-  camera.lookAt(0, 0, 0.3);
+  // dunia dadu (satuan sisi dadu = 1): di mode 3D diskalakan ke papan
+  const world = new THREE.Group();
+  const on3d = view === '3d' && !!boardCam;
+  const camera = new THREE.PerspectiveCamera(32, aspect, 0.1, 200);
+  let halfW = 3.2;
+  let halfD = 3.2;
+  if (on3d) {
+    world.scale.setScalar(DIE);
+    world.position.y = BOARD_TOP;
+  } else if (view === 'iso') {
+    // papan CSS: rotateX(56deg) rotateZ(-45deg) → kamera ±34° di atas lantai, serong 45°
+    camera.fov = 20;
+    const e = THREE.MathUtils.degToRad(34);
+    camera.position.set(Math.SQRT1_2 * Math.cos(e) * 20, Math.sin(e) * 20, Math.SQRT1_2 * Math.cos(e) * 20);
+    halfW = halfD = 2.6;
+  } else {
+    // ±60° di atas lantai: sisi dadu terlihat, dadu besar
+    camera.position.set(0, 9.5, 5.5);
+    halfD = 2.4;
+    halfW = Math.max(2.2, Math.min(5, 2.4 * aspect));
+  }
+  if (!on3d) {
+    camera.updateProjectionMatrix();
+    camera.lookAt(0, 0, 0);
+  }
+  scene.add(world);
 
-  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-  sun.position.set(3, 10, 4);
+  // cahaya searah matahari papan 3D agar bayangan dadu sejajar bayangan pion
+  const sun = new THREE.DirectionalLight(0xfff4e6, 3);
+  sun.position.set(6, 14, 8);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.radius = 4;
-  sun.shadow.bias = -0.0005;
-  Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
-  scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x334155, 0.6));
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.38 }));
+  sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048);
+  sun.shadow.radius = 5;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 2, far: 40 });
+  const rim = new THREE.DirectionalLight(0xdbeafe, 0.8);
+  rim.position.set(-8, 6, -6);
+  scene.add(sun, rim, new THREE.HemisphereLight(0xffffff, 0x3f2a14, 0.35));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.28 }));
   ground.rotation.x = -Math.PI / 2;
+  ground.position.y = on3d ? BOARD_TOP + 0.001 : 0.001;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const look = LOOK[skin] ?? LOOK.klasik;
-  const textures = FACE_VALUES.map((n) => faceTextures(n, look));
-  const mats = textures.map(({ map, bump }) => new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 2, ...look.mat }));
-  const geo = new RoundedBoxGeometry(1, 1, 1, 6, EDGE);
-  const th = throwDice(dice, (Math.random() * 2 ** 32) >>> 0, halfW);
-  const bodies = th.fix.map((f) => {
+  const lk = LOOK[skin] ?? LOOK.klasik;
+  const textures = FACE_VALUES.map((n) => faceTextures(n, lk));
+  const mats = textures.map(({ map, bump, metal }) => new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 2.5, metalnessMap: metal, metalness: lk.metalTrim ? 1 : 0, ...lk.mat }));
+  const geo = diceGeometry();
+  const blobTex = blobTexture();
+  const blobGeo = new THREE.PlaneGeometry(1.7, 1.7);
+  const th = throwDice(dice, (Math.random() * 2 ** 32) >>> 0, halfW, halfD);
+  const dies = th.fix.map((f) => {
     const body = new THREE.Group();
     const mesh = new THREE.Mesh(geo, mats);
     mesh.castShadow = true;
     mesh.quaternion.set(...f);
     body.add(mesh);
-    scene.add(body);
-    return body;
+    const blob = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
+    blob.rotation.x = -Math.PI / 2;
+    world.add(body, blob);
+    return { body, blob };
   });
 
   const qa = new THREE.Quaternion();
@@ -130,14 +266,18 @@ export function playDice(canvas: HTMLCanvasElement, dice: [number, number], skin
     const i = Math.floor(f);
     const j = Math.min(frames - 1, i + 1);
     const a = f - i;
-    bodies.forEach((b, k) => {
+    dies.forEach(({ body, blob }, k) => {
       const F = th.frames[k];
       const o = i * 7;
       const p = j * 7;
-      b.position.set(F[o] + (F[p] - F[o]) * a, F[o + 1] + (F[p + 1] - F[o + 1]) * a, F[o + 2] + (F[p + 2] - F[o + 2]) * a);
+      body.position.set(F[o] + (F[p] - F[o]) * a, F[o + 1] + (F[p + 1] - F[o + 1]) * a, F[o + 2] + (F[p + 2] - F[o + 2]) * a);
       qa.set(F[o + 3], F[o + 4], F[o + 5], F[o + 6]);
       qb.set(F[p + 3], F[p + 4], F[p + 5], F[p + 6]);
-      b.quaternion.slerpQuaternions(qa, qb, a);
+      body.quaternion.slerpQuaternions(qa, qb, a);
+      const lift = Math.max(0, body.position.y - 0.5);
+      blob.position.set(body.position.x, 0.002, body.position.z);
+      blob.scale.setScalar(1 + lift * 0.5);
+      (blob.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - lift * 0.8);
     });
   };
 
@@ -146,14 +286,21 @@ export function playDice(canvas: HTMLCanvasElement, dice: [number, number], skin
   let raf = 0;
   let t0 = 0;
   let nextHit = 0;
+  let landed = false;
   const tick = (now: number) => {
     t0 ||= now;
     const t = reduce ? end : (now - t0) / 1000;
     while (nextHit < th.hits.length && th.hits[nextHit].t <= t) onHit(th.hits[nextHit++].v);
     pose(t);
+    const bc = on3d ? boardCam!() : undefined;
+    if (bc) camera.copy(bc as THREE.PerspectiveCamera);
     renderer.render(scene, camera);
-    if (t >= end) onDone();
-    else raf = requestAnimationFrame(tick);
+    if (!landed && t >= end) {
+      landed = true;
+      onDone();
+    }
+    // mode 3D tetap digambar setelah diam: kamera papan bisa diputar pemain
+    if (!landed || on3d) raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
 
@@ -161,10 +308,14 @@ export function playDice(canvas: HTMLCanvasElement, dice: [number, number], skin
     dispose() {
       cancelAnimationFrame(raf);
       geo.dispose();
+      blobGeo.dispose();
+      blobTex.dispose();
+      dies.forEach(({ blob }) => (blob.material as THREE.Material).dispose());
       mats.forEach((m) => m.dispose());
-      textures.forEach(({ map, bump }) => {
+      textures.forEach(({ map, bump, metal }) => {
         map.dispose();
         bump.dispose();
+        metal.dispose();
       });
       ground.geometry.dispose();
       (ground.material as THREE.Material).dispose();

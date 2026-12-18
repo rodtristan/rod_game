@@ -144,7 +144,10 @@ Engine { code, name, settings(input), init(seats, settings), act(state, seat, ac
   - skin yang ada: `klasik`, `sakura` (pusaran kelopak + 4 pilar cahaya pink), `berlian` (percikan berlian saat mendarat), dan `kupu` (Kupu Sakura);
   - `kupu` **eksklusif super admin**: dicek di `games.ts` (`action`) dan diuji di `api/test/security-db.spec.ts`.
 - **Lemparan dadu** (`dice-physics.ts` + `dice3d.ts`):
-  - dua dadu 3D (three.js, lapisan transparan di semua mode tampilan) dilempar dengan fisika benda tegar: pantul, gesek, saling senggol, lalu diam (±1,2–2,5 detik). Hasil tetap dari server: mesh dadu diputar 90°/180° agar muka atas = angka server (diuji di `api/test/mini.spec.ts`);
+  - dua dadu 3D (three.js, lapisan transparan) dijatuhkan ke tengah papan dengan fisika benda tegar: pantul, gesek, saling senggol, lalu diam (±1,5–2,6 detik). Hasil tetap dari server: mesh dadu diputar 90°/180° agar muka atas = angka server (diuji di `api/test/mini.spec.ts`);
+  - mode 3D: lapisan dadu menyalin kamera papan (`BoardScene.camera`) tiap frame dan memakai arah matahari yang sama, jadi dadu berdiri & berbayang di papan. Mode 2D/iso memakai kamera tetap sesuai sudut papan CSS. `scene.ts` tidak lagi punya dadu sendiri;
+  - bentuk kubus terpotong bola (muka cakram, tepi bevel halus), mata dadu cekung (bump map), bingkai logam (sakura, kupu), clearcoat, bayangan kontak. Desain dadu buatan sendiri, bukan salinan dadu game lain;
+  - angka hasil tampil di koin logam + pita "DOUBLE!";
   - lintasan 60 fps diinterpolasi tiap frame layar, jadi halus di layar 60/90/120 Hz. Tanpa WebGL kembali ke dadu CSS lama;
   - bunyi kocok dan pantulan dibuat dengan WebAudio, tanpa file audio. Bunyi pantulan mengikuti benturan fisika;
   - angka diucapkan, misalnya "Double dua belas!!", lewat `speechSynthesis` (id-ID bila tersedia). Tombol 🔊 mematikannya.

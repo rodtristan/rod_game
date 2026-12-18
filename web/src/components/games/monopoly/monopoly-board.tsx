@@ -197,7 +197,7 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
         {theme === 'kota' && <Skyline />}
         {flat ? meta && <Board2D board={meta.board} groups={meta.groups} s={s} fmt={(v) => fmtMoney(cur, v, true)} onTile={setTileInfo} iso={mode === 'iso'} theme={theme} /> : <div ref={host} className="absolute inset-0" />}
         <FxCanvas theme={theme} burst={burst} />
-        {toss && <DiceToss key={toss.seq} dice={toss.dice} skin={toss.skin} onLand={landed} />}
+        {toss && <DiceToss key={toss.seq} dice={toss.dice} skin={toss.skin} view={flat ? (mode as 'iso' | '2d') : '3d'} cam={() => sceneRef.current?.camera} onLand={landed} />}
         {!meta && <div className="absolute inset-0 flex items-center justify-center text-white/70">Menyiapkan papan…</div>}
         <div className="absolute left-2 top-2 z-40 flex flex-wrap gap-1.5">
           <Button size="xs" variant="solid" color="neutral" icon={VIEWS[NEXT_VIEW[mode] ?? '2d'][1]} onClick={() => setMode(NEXT_VIEW[mode] ?? '2d')} title="Ganti tampilan papan: 3D → 2D → Isometrik">
