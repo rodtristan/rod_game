@@ -5,10 +5,13 @@
 // Lintasan dice-physics.ts (60 fps) diinterpolasi tiap frame layar → halus di layar 60/90/120 Hz.
 // Dadu: kubus terpotong bola (muka berupa cakram, tepi membulat), clearcoat, mata dadu cekung (bump),
 // bingkai logam pada skin tertentu (metalness map), pantulan studio, bayangan matahari + bayangan kontak.
+// Mata dadu logam (rose-gold / emas) & kilap mutiara pada skin tertentu; tekstur mikro di permukaan agar pantulan
+// tidak licin seperti plastik. Efek skin (kelopak, pilar cahaya, berlian, kupu-kupu) = objek 3D di dunia yang sama: skinfx3d.ts.
 // ================================================================
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { FACE_VALUES, FPS, throwDice } from './dice-physics';
+import { createSkinFx } from './skinfx3d';
 
 const R = 0.66; // jari-jari bola pemotong kubus sisi 1 (fisika memakai tepi bulat EDGE yang setara)
 const PIPS: Record<number, [number, number][]> = {
@@ -27,13 +30,14 @@ interface Look {
   one: string;
   shape: Pip;
   metalTrim?: boolean;
+  metalPip?: boolean;
   mat: THREE.MeshPhysicalMaterialParameters;
 }
 const LOOK: Record<string, Look> = {
   klasik: { trim: '#f7f4ec', face: '#f7f4ec', pip: '#15151a', one: '#c8102e', shape: 'dot', mat: { roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.05 } },
-  sakura: { trim: '#e9b8a3', face: '#8e1442', pip: '#fff5f9', one: '#ffd1e3', shape: 'flower', metalTrim: true, mat: { roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 } },
+  sakura: { trim: '#e9b8a3', face: '#8e1442', pip: '#f6cdb6', one: '#ffc7dd', shape: 'flower', metalTrim: true, metalPip: true, mat: { roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06, sheen: 0.6, sheenColor: '#ffc2dc', iridescence: 0.25 } },
   berlian: { trim: '#d4f5ff', face: '#b8eefc', pip: '#0e7490', one: '#0369a1', shape: 'gem', mat: { roughness: 0.03, transmission: 0.7, thickness: 0.9, ior: 2.2, clearcoat: 1, clearcoatRoughness: 0 } },
-  kupu: { trim: '#e5e7eb', face: '#4c1d95', pip: '#fde047', one: '#f9a8d4', shape: 'star', metalTrim: true, mat: { roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 0.8, iridescenceIOR: 1.6 } },
+  kupu: { trim: '#e5e7eb', face: '#4c1d95', pip: '#fde047', one: '#f9a8d4', shape: 'star', metalTrim: true, metalPip: true, mat: { roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 0.8, iridescenceIOR: 1.6 } },
 };
 
 /** Kubus sisi 1 dipotong bola R: titik di luar bola ditarik ke permukaan bola. Normal dicampur muka→radial di sekitar
@@ -147,7 +151,28 @@ function faceTextures(n: number, lk: Look) {
     b.fillStyle = d;
     pipPath(b, lk.shape, x, y, r * 1.08);
     b.fill();
+    if (lk.metalPip) {
+      m.fillStyle = '#fff';
+      pipPath(m, lk.shape, x, y, r);
+      m.fill();
+    }
   }
+  // sakura: motif bunga samar di cakram (timbul tipis)
+  if (lk.shape === 'flower')
+    for (let k = 0; k < 4; k++) {
+      const a = Math.PI / 4 + (k * Math.PI) / 2;
+      const x = C + Math.cos(a) * disc * 0.78;
+      const y = C + Math.sin(a) * disc * 0.78;
+      if (n !== 1 && PIPS[n].some(([px, py]) => Math.hypot(C + px * disc * 0.5 - x, C + py * disc * 0.5 - y) < disc * 0.25)) continue;
+      c.fillStyle = 'rgba(255,214,232,.16)';
+      pipPath(c, 'flower', x, y, disc * 0.11);
+      c.fill();
+      b.fillStyle = 'rgba(255,255,255,.0)';
+      b.strokeStyle = '#d8d8d8';
+      b.lineWidth = 2;
+      pipPath(b, 'flower', x, y, disc * 0.11);
+      b.stroke();
+    }
   const tex = (x: HTMLCanvasElement, color = false) => {
     const t = new THREE.CanvasTexture(x);
     if (color) t.colorSpace = THREE.SRGBColorSpace;
@@ -155,6 +180,32 @@ function faceTextures(n: number, lk: Look) {
     return t;
   };
   return { map: tex(cv, true), bump: tex(bv), metal: tex(mv) };
+}
+
+/** Tekstur mikro kekasaran: bintik halus + goresan tipis, nilai 0,75–1 (dikalikan roughness material). */
+function microTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  const c = cv.getContext('2d')!;
+  const img = c.createImageData(256, 256);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 200 + Math.random() * 55;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    img.data[i + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+  c.strokeStyle = 'rgba(255,255,255,.35)';
+  for (let k = 0; k < 40; k++) {
+    c.beginPath();
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    c.moveTo(x, y);
+    c.lineTo(x + (Math.random() - 0.5) * 60, y + (Math.random() - 0.5) * 60);
+    c.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
 }
 
 /** Bayangan kontak lembut di bawah dadu (gelap saat menempel, memudar saat melayang). */
@@ -241,7 +292,8 @@ export function playDice(canvas: HTMLCanvasElement, dice: [number, number], skin
 
   const lk = LOOK[skin] ?? LOOK.klasik;
   const textures = FACE_VALUES.map((n) => faceTextures(n, lk));
-  const mats = textures.map(({ map, bump, metal }) => new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 2.5, metalnessMap: metal, metalness: lk.metalTrim ? 1 : 0, ...lk.mat }));
+  const micro = microTexture();
+  const mats = textures.map(({ map, bump, metal }) => new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 2.5, metalnessMap: metal, metalness: lk.metalTrim || lk.metalPip ? 1 : 0, roughnessMap: micro, ...lk.mat }));
   const geo = diceGeometry();
   const blobTex = blobTexture();
   const blobGeo = new THREE.PlaneGeometry(1.7, 1.7);
@@ -283,30 +335,45 @@ export function playDice(canvas: HTMLCanvasElement, dice: [number, number], skin
 
   const end = (frames - 1) / FPS;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fx = reduce ? null : createSkinFx(world, skin, { halfW: on3d ? 4.6 : halfW, halfD: on3d ? 4.6 : halfD, mobile, pxH: H * renderer.getPixelRatio() });
+  // efek "mendarat" (percikan berlian) berjalan ±1,8 dtk setelah dadu diam
+  const total = Math.max(end + (fx && (skin === 'berlian' || skin === 'kupu') ? 1.8 : 0), fx?.duration ?? 0);
+  const lowest = () => dies.reduce((a, b) => (b.body.position.y < a.body.position.y ? b : a)).body.position;
   let raf = 0;
   let t0 = 0;
   let nextHit = 0;
   let landed = false;
+  let last = 0;
   const tick = (now: number) => {
     t0 ||= now;
     const t = reduce ? end : (now - t0) / 1000;
-    while (nextHit < th.hits.length && th.hits[nextHit].t <= t) onHit(th.hits[nextHit++].v);
+    const dt = Math.min(0.05, t - last);
+    last = t;
     pose(t);
+    while (nextHit < th.hits.length && th.hits[nextHit].t <= t) {
+      const v = th.hits[nextHit++].v;
+      onHit(v);
+      fx?.hit(lowest().clone(), v);
+    }
     const bc = on3d ? boardCam!() : undefined;
     if (bc) camera.copy(bc as THREE.PerspectiveCamera);
-    renderer.render(scene, camera);
     if (!landed && t >= end) {
       landed = true;
+      fx?.land(dies.map(({ body }) => body.position.clone()));
       onDone();
     }
+    fx?.update(t, dt, camera);
+    renderer.render(scene, camera);
     // mode 3D tetap digambar setelah diam: kamera papan bisa diputar pemain
-    if (!landed || on3d) raf = requestAnimationFrame(tick);
+    if (t < total || on3d) raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
 
   return {
     dispose() {
       cancelAnimationFrame(raf);
+      fx?.dispose();
+      micro.dispose();
       geo.dispose();
       blobGeo.dispose();
       blobTex.dispose();

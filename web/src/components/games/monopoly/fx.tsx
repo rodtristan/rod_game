@@ -100,6 +100,34 @@ function chime(notes: number[], gap = 0.08, vol = 0.06) {
   });
 }
 
+/** Deru angin pusaran: derau tersaring yang frekuensinya naik-turun, membesar lalu mereda. */
+function whoosh(dur: number, vol = 0.09) {
+  const a = audio();
+  if (!a) return;
+  const t = a.currentTime;
+  const buf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = a.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const bp = a.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 1.2;
+  bp.frequency.setValueAtTime(300, t);
+  for (let k = 1; k <= Math.ceil(dur * 2); k++) bp.frequency.linearRampToValueAtTime(k % 2 ? 1100 + Math.random() * 500 : 500 + Math.random() * 200, t + k / 2);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.7);
+  g.gain.setValueAtTime(vol, t + dur - 0.8);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(bp).connect(g).connect(a.destination);
+  src.start(t);
+  src.stop(t + dur + 0.05);
+}
+/** Lama lapisan lemparan per skin (ms): efek sakura / kupu lebih panjang. */
+export const tossMs = (skin: string) => ({ sakura: 5600, kupu: 7600, berlian: 5200 })[skin] ?? 4200;
+
 const WORDS = ['nol', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas', 'dua belas'];
 export const diceWords = (a: number, b: number) => (a === b ? `Double ${WORDS[a + b]}!!` : `${WORDS[a + b][0].toUpperCase()}${WORDS[a + b].slice(1)}!`);
 /** Ucapkan hasil dadu — suara dibuat browser (id-ID bila tersedia), jadi tanpa file audio. */
@@ -153,34 +181,50 @@ function Cube({ value, size, skin, k }: { value: number; size: number; skin: (ty
 
 /** Dua dadu 3D dilempar ke papan dengan fisika (dice3d.ts), lalu angka + "DOUBLE!" muncul. Pasang dengan key = rollSeq.
  *  Tanpa WebGL → dadu CSS lama yang memantul 4 kali. */
-export function DiceToss({ dice, skin, view, cam, onLand }: { dice: [number, number]; skin: string; view: DiceView; cam?: () => Camera | undefined; onLand: () => void }) {
+export function DiceToss({ dice, skin, view, cam, onLand, onFallback }: { dice: [number, number]; skin: string; view: DiceView; cam?: () => Camera | undefined; onLand: () => void; onFallback?: (phase: 'roll' | 'land') => void }) {
   const sk = skinOf(skin);
   const [landed, setLanded] = useState(false);
   const [css, setCss] = useState(false);
   const cv = useRef<HTMLCanvasElement>(null);
   const land = useRef(onLand);
   const camRef = useRef(cam);
+  const fb = useRef(onFallback);
   useEffect(() => {
     land.current = onLand;
     camRef.current = cam;
+    fb.current = onFallback;
   });
   useEffect(() => {
     let dead = false;
     let stage: { dispose: () => void } | null = null;
     let t = 0;
+    let fallback = false;
+    const timers: number[] = [];
     const done = () => {
       if (dead) return;
       setLanded(true);
       land.current();
+      if (fallback) fb.current?.('land');
+      else if (sk.id === 'berlian') chime([1568, 2093, 2637, 3136, 3520], 0.05, 0.05);
+      else if (sk.id === 'kupu') chime([1319, 1568, 2093, 2637], 0.07, 0.05);
     };
     shakeSound();
     import('./dice3d')
       .then(({ playDice }) => {
-        if (!dead && cv.current) stage = playDice(cv.current, dice, sk.id, view, view === '3d' ? () => camRef.current?.() : null, (v) => clack(0.1 + v * 0.6), done);
+        if (dead || !cv.current) return;
+        stage = playDice(cv.current, dice, sk.id, view, view === '3d' ? () => camRef.current?.() : null, (v) => clack(0.1 + v * 0.6), done);
+        // efek 3D: deru pusaran + denting saat pilar cahaya menyentuh papan
+        if (sk.id === 'sakura' || sk.id === 'kupu') {
+          whoosh(sk.id === 'kupu' ? 4.9 : 3.5);
+          timers.push(window.setTimeout(() => chime([784, 988, 1175, 1568, 1976], 0.16, 0.06), 950));
+        }
       })
       .catch(() => {
         if (dead) return;
+        // tanpa WebGL: dadu CSS + efek kanvas 2D lama
+        fallback = true;
         setCss(true);
+        fb.current?.('roll');
         tossSound(LAND);
         t = window.setTimeout(done, TOSS_MS);
       });
@@ -188,11 +232,13 @@ export function DiceToss({ dice, skin, view, cam, onLand }: { dice: [number, num
       dead = true;
       stage?.dispose();
       clearTimeout(t);
+      timers.forEach(clearTimeout);
     };
   }, [dice, sk.id, view]);
   const double = dice[0] === dice[1];
   return (
-    <div className="dice-toss-wrap pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-6" aria-live="polite">
+    <div className="dice-toss-wrap pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-6" style={{ animationDuration: `${tossMs(sk.id)}ms` }} aria-live="polite">
+      {!css && sk.id === 'kupu' && <div className="fx-flash absolute inset-0" />}
       {css ? (
         <div className="flex gap-6 sm:gap-10">
           {dice.map((v, k) => (

@@ -143,6 +143,14 @@ Engine { code, name, settings(input), init(seats, settings), act(state, seat, ac
   - pilihan ini juga disimpan di localStorage perangkat dan dikirim otomatis saat masuk room;
   - skin yang ada: `klasik`, `sakura` (pusaran kelopak + 4 pilar cahaya pink), `berlian` (percikan berlian saat mendarat), dan `kupu` (Kupu Sakura);
   - `kupu` **eksklusif super admin**: dicek di `games.ts` (`action`) dan diuji di `api/test/security-db.spec.ts`.
+- **Efek skin 3D** (`skinfx3d.ts`): efek berupa objek three.js di dunia dadu yang sama, jadi ikut kamera papan, kena cahaya, dan berbayang:
+  - sakura: kelopak 3D melengkung (instanced, tekstur urat) tersapu dari papan ke pusaran (vorteks Rankine), pita angin, lalu terlempar dan melayang turun bergoyang; 4 pilar cahaya volumetrik (shader) di sudut papan dengan lampu titik pink yang menyinari dadu, kilau dan gelombang di tanah;
+  - berlian: batu potongan brilian berfaset (pantulan studio + iridesen) terpercik saat dadu membentur dan mendarat, memantul di papan, kilau bintang;
+  - kupu: sakura + pilar + kupu-kupu 3D (sayap berengsel mengepak, mengorbit papan, jejak kilau) + percikan kristal pink saat mendarat;
+  - cahaya memakai blending khusus (warna ditambah, alpha kanvas tetap). Blending additive bawaan three.js membuat blok hitam di kanvas transparan;
+  - lampu kilat memakai kumpulan tetap, karena menambah lampu di tengah efek memicu kompilasi ulang shader;
+  - efek kanvas 2D lama (`FxCanvas`) kini hanya untuk cuaca tema peta dan cadangan tanpa WebGL;
+  - cek visual tanpa browser: transpile `dice3d.ts`, `dice-physics.ts` dan `skinfx3d.ts` dengan `tsc`, sajikan bersama `node_modules/three` lewat importmap, ganti `requestAnimationFrame` dengan waktu palsu, lalu ambil screenshot dengan Chrome headless (`--use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=60000`).
 - **Lemparan dadu** (`dice-physics.ts` + `dice3d.ts`):
   - dua dadu 3D (three.js, lapisan transparan) dijatuhkan ke tengah papan dengan fisika benda tegar: pantul, gesek, saling senggol, lalu diam (±1,5–2,6 detik). Hasil tetap dari server: mesh dadu diputar 90°/180° agar muka atas = angka server (diuji di `api/test/mini.spec.ts`);
   - mode 3D: lapisan dadu menyalin kamera papan (`BoardScene.camera`) tiap frame dan memakai arah matahari yang sama, jadi dadu berdiri & berbayang di papan. Mode 2D/iso memakai kamera tetap sesuai sudut papan CSS. `scene.ts` tidak lagi punya dadu sendiri;

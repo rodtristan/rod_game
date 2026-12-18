@@ -831,3 +831,17 @@ html[data-embed] .lx-chrome {
     animation: none;
   }
 }
+/* kilatan pink pembuka efek Kupu Sakura */
+@keyframes fx-flash {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.fx-flash {
+  background: radial-gradient(circle at 50% 55%, rgba(255, 228, 241, 0.85), rgba(244, 114, 182, 0.45) 45%, rgba(168, 85, 247, 0) 75%);
+  animation: fx-flash 0.9s ease-out both;
+  mix-blend-mode: screen;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-flash { display: none; }
+}

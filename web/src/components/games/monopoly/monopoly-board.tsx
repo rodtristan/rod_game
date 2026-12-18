@@ -15,7 +15,7 @@ import { useStoredValue } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { beep, Dice, Log } from '../common';
 import { Board2D } from './board-2d';
-import { DiceToss, diceWords, FxCanvas, SKINS, skinOf, Skyline, speak, THEMES } from './fx';
+import { DiceToss, diceWords, FxCanvas, SKINS, skinOf, Skyline, speak, THEMES, tossMs } from './fx';
 import { BoardScene, type SceneState, type Tile } from './scene';
 
 interface Offer {
@@ -141,18 +141,17 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
     setSeenRoll(s.rollSeq);
     const sk = skinOf(s.players[s.turn]?.dice).id;
     setToss({ seq: s.rollSeq, dice: [s.dice[0], s.dice[1]], skin: sk });
-    setBurst({ seq: s.rollSeq, skin: sk, phase: 'roll' });
   }
   useEffect(() => {
     if (!toss) return;
-    const t = setTimeout(() => setToss(null), 4200);
+    const t = setTimeout(() => setToss(null), tossMs(toss.skin));
     return () => clearTimeout(t);
   }, [toss]);
   const landed = () => {
-    if (!toss) return;
-    setBurst({ seq: toss.seq, skin: toss.skin, phase: 'land' });
-    if (voice === '1') speak(diceWords(toss.dice[0], toss.dice[1]));
+    if (toss && voice === '1') speak(diceWords(toss.dice[0], toss.dice[1]));
   };
+  // efek skin 2D lama hanya bila WebGL tidak tersedia (efek 3D ada di skinfx3d.ts)
+  const fallbackFx = (phase: 'roll' | 'land') => toss && setBurst({ seq: toss.seq, skin: toss.skin, phase });
   // pop-up aksi terbuka sendiri saat giliranku
   const [wasMy, setWasMy] = useState(myAct);
   if (wasMy !== myAct) {
@@ -197,7 +196,7 @@ export default function MonopolyBoard({ view, act }: BoardProps<MState>) {
         {theme === 'kota' && <Skyline />}
         {flat ? meta && <Board2D board={meta.board} groups={meta.groups} s={s} fmt={(v) => fmtMoney(cur, v, true)} onTile={setTileInfo} iso={mode === 'iso'} theme={theme} /> : <div ref={host} className="absolute inset-0" />}
         <FxCanvas theme={theme} burst={burst} />
-        {toss && <DiceToss key={toss.seq} dice={toss.dice} skin={toss.skin} view={flat ? (mode as 'iso' | '2d') : '3d'} cam={() => sceneRef.current?.camera} onLand={landed} />}
+        {toss && <DiceToss key={toss.seq} dice={toss.dice} skin={toss.skin} view={flat ? (mode as 'iso' | '2d') : '3d'} cam={() => sceneRef.current?.camera} onLand={landed} onFallback={fallbackFx} />}
         {!meta && <div className="absolute inset-0 flex items-center justify-center text-white/70">Menyiapkan papan…</div>}
         <div className="absolute left-2 top-2 z-40 flex flex-wrap gap-1.5">
           <Button size="xs" variant="solid" color="neutral" icon={VIEWS[NEXT_VIEW[mode] ?? '2d'][1]} onClick={() => setMode(NEXT_VIEW[mode] ?? '2d')} title="Ganti tampilan papan: 3D → 2D → Isometrik">
